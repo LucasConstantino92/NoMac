@@ -1,0 +1,21 @@
+#!/usr/bin/env python3
+# Substituto do plutil do macOS: -convert xml1|binary1|json [-o saida|-] arquivo ; -lint
+import sys,plistlib,json,os
+a=sys.argv[1:]; fmt=None; out=None; fs=[]; i=0
+while i<len(a):
+    if a[i]=='-convert': fmt=a[i+1]; i+=2
+    elif a[i]=='-o': out=a[i+1]; i+=2
+    elif a[i] in('-lint','-s','-r','--'): i+=1
+    elif a[i].startswith('-') and a[i]!='-': sys.exit('plutil (NoMac): opcao sem suporte: '+a[i])
+    else: fs.append(a[i]); i+=1
+for f in fs:
+    b=sys.stdin.buffer.read() if f=='-' else open(f,'rb').read()
+    try: d=plistlib.loads(b)
+    except Exception:
+        try: d=json.loads(b)
+        except Exception: sys.exit(f+': formato nao reconhecido')
+    if not fmt: print(f+': OK'); continue
+    r=json.dumps(d).encode() if fmt=='json' else plistlib.dumps(d,fmt=plistlib.FMT_BINARY if fmt=='binary1' else plistlib.FMT_XML)
+    o=out or f
+    if o=='-': sys.stdout.buffer.write(r)
+    else: open(o,'wb').write(r)

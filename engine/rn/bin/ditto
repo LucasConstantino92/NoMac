@@ -1,0 +1,6 @@
+#!/bin/bash
+# ditto do macOS: copia arquivo ou o conteudo da pasta, criando o destino
+a=(); for x in "$@"; do case "$x" in -*) ;; *) a+=("$x");; esac; done
+d=${a[-1]}; unset 'a[-1]'
+for s in "${a[@]}"; do if [ -d "$s" ]; then mkdir -p "$d" && cp -a "$s/." "$d/"; else mkdir -p "$(dirname "$d")" && cp -RpH "$s" "$d"; fi || exit 1; done
+case "$d" in *-Swift.h) sed -i "s/ : URLProtocol\b/ : NSURLProtocol/" "$d";; esac   # nome da classe no SDK do motor

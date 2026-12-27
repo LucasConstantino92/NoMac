@@ -1,0 +1,59 @@
+// Pedidos que um iPhone recebe de fora: notificação, link, localização, pouca memória, Face ID.
+export const LUGARES = [['São Paulo', -23.561414, -46.655881], ['Rio de Janeiro', -22.951916, -43.210487], ['Porto Alegre', -30.034647, -51.217658], ['Lisboa', 38.707751, -9.136592], ['Madrid', 40.416775, -3.70379], ['Nova York', 40.758, -73.9855], ['Cupertino', 37.334606, -122.009102], ['Tóquio', 35.658034, 139.701636]];
+const SPEED = { andar: 1.4, dirigir: 16.7 };          // metros por segundo
+const ACTIONS = { memoria: 'memorywarning', agitar: 'shake', rosto: 'biometry match', 'rosto-errado': 'biometry nomatch' };
+
+export function payload({ title, body, badge, data }) {
+  let extra = {};
+  if (String(data ?? '').trim()) {
+    try { extra = JSON.parse(data); } catch { throw new Error('Os dados extras precisam ser um JSON válido.'); }
+    if (!extra || typeof extra !== 'object' || Array.isArray(extra)) throw new Error('Os dados extras precisam ser um JSON válido.');
+    if (extra.aps) return extra;                       // a pessoa colou a notificação inteira
+  }
+  const alert = { title: String(title ?? '').slice(0, 200), body: String(body ?? '').slice(0, 1000) };
+  if (!alert.title && !alert.body) throw new Error('Escreva um título ou um texto.');
+  const n = badge === '' || badge === undefined || badge === null ? null : Number(badge);
+  if (n !== null && !(Number.isInteger(n) && n >= 0)) throw new Error('O número do ícone precisa ser inteiro.');
+  return { ...extra, aps: { alert, sound: 'default', ...(n === null ? {} : { badge: n }) } };
+}
+export function point(lat, lon) {
+  const [a, b] = [lat, lon].map((x) => Number(String(x ?? '').trim().replace(',', '.')));
+  if (![lat, lon].every((x) => String(x ?? '').trim()) || !(Math.abs(a) <= 90) || !(Math.abs(b) <= 180)) throw new Error('A latitude vai de -90 a 90 e a longitude de -180 a 180.');
+  return [a, b];
+}
+
+export class Simular {
+  constructor(session, { every = 1000 } = {}) { Object.assign(this, { session, every, place: null, move: null }); }
+  need() { if (this.session.state.device !== 'on') throw new Error('Ligue o iPhone primeiro.'); }
+  // O iPhone diz no registro quando não aceitou o pedido; espera um instante por isso.
+  async check(said, ms = 900) {
+    let hit = null; const on = (e) => { if (e.type === 'log') hit ??= said.find(([re]) => re.test(e.text))?.[1] ?? null; };
+    this.session.on('event', on);
+    try { for (let t = 0; t < ms && !hit; t += 60) await new Promise((r) => setTimeout(r, 60)); } finally { this.session.off('event', on); }
+    if (hit) throw new Error(hit);
+  }
+  async push(b) { this.need(); const p = payload(b); if (b.home) this.session.input('home'); this.session.phone.send({ push: p }); await this.check([[/notifications are not allowed/, 'O app não tem permissão para notificações. Toque em Permitir quando ele pedir.'], [/Execute um app antes/, 'Execute um app antes de mandar uma notificação.']]); }
+  async link(url) {
+    this.need(); const u = String(url ?? '').trim();
+    if (!/^[A-Za-z][\w+.-]*:\S+$/.test(u) || u.length > 4000) throw new Error('Escreva o link inteiro, como meuapp://produto/10 ou https://site.com.');
+    this.session.input(`openurl ${u}`); await this.check([[/no app (?:for|handles|registered)|openurl.*(?:no app|not handled|unhandled|failed)/i, 'Nenhum app do iPhone abre esse link.']]);
+  }
+  async action(what) { this.need(); if (!Object.hasOwn(ACTIONS, what)) throw new Error('Ação desconhecida.'); this.session.input(ACTIONS[what]); if (what.startsWith('rosto')) await this.check([[/no scan in progress/, 'O app não está pedindo o Face ID agora.']], 500); }
+  // move: fica se deslocando a partir do ponto, como o "Freeway Drive" do Simulator da Apple.
+  location({ lat, lon, move }) {
+    this.need(); clearInterval(this.timer); this.move = null;
+    if (lat === null || lat === undefined) { this.place = null; this.session.input('location none'); return this.view; }
+    this.place = point(lat, lon); this.tell();
+    if (Object.hasOwn(SPEED, move ?? '')) {
+      this.move = move; let turn = 0;
+      this.timer = setInterval(() => {
+        if (this.session.state.device !== 'on') { clearInterval(this.timer); this.move = null; return; }
+        turn += this.every / 1000; const angle = Math.sin(turn / 40) * 1.2, step = (SPEED[move] * this.every) / 1000 / 111320;
+        this.place = [this.place[0] + Math.cos(angle) * step, this.place[1] + (Math.sin(angle) * step) / Math.max(0.05, Math.cos((this.place[0] * Math.PI) / 180))]; this.tell();
+      }, this.every); this.timer.unref?.();
+    }
+    return this.view;
+  }
+  tell() { this.session.input(`location ${this.place[0].toFixed(6)} ${this.place[1].toFixed(6)}`); }
+  get view() { return { place: this.place, move: this.move }; }
+}

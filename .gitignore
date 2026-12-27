@@ -1,0 +1,16 @@
+node_modules/
+dist/
+build/
+saida/
+__pycache__/
+.claude/
+.expo/
+*.log
+.env*
+*.p8
+*.p12
+*.key
+*.pem
+*.mobileprovision
+credentials.json
+installer/*.exe

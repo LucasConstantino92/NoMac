@@ -1,0 +1,163 @@
+=== lib/main.dart
+import 'package:material_ui/material_ui.dart';
+
+import 'services/task_store.dart';
+import 'view_models/task_list_view_model.dart';
+import 'views/task_list_view.dart';
+
+void main() => runApp(const App());
+
+class App extends StatelessWidget {
+  const App({super.key});
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+        title: '@@NAME@@',
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData(colorSchemeSeed: Colors.indigo),
+        darkTheme: ThemeData(colorSchemeSeed: Colors.indigo, brightness: Brightness.dark),
+        home: TaskListView(model: TaskListViewModel(PreferencesTaskStore())),
+      );
+}
+=== lib/models/task.dart
+class Task {
+  const Task({required this.id, required this.title, this.done = false});
+
+  factory Task.fromJson(Map<String, dynamic> json) => Task(
+        id: json['id'] as String,
+        title: json['title'] as String,
+        done: json['done'] as bool,
+      );
+
+  final String id;
+  final String title;
+  final bool done;
+
+  Task toggled() => Task(id: id, title: title, done: !done);
+
+  Map<String, dynamic> toJson() => {'id': id, 'title': title, 'done': done};
+}
+=== lib/services/task_store.dart
+import 'dart:convert';
+
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../models/task.dart';
+
+abstract interface class TaskStore {
+  Future<List<Task>> load();
+  Future<void> save(List<Task> tasks);
+}
+
+class PreferencesTaskStore implements TaskStore {
+  static const _key = 'tasks';
+
+  @override
+  Future<List<Task>> load() async {
+    final saved = (await SharedPreferences.getInstance()).getStringList(_key) ?? [];
+    return [for (final item in saved) Task.fromJson(jsonDecode(item) as Map<String, dynamic>)];
+  }
+
+  @override
+  Future<void> save(List<Task> tasks) async {
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setStringList(_key, [for (final task in tasks) jsonEncode(task)]);
+  }
+}
+=== lib/view_models/task_list_view_model.dart
+import 'package:flutter/foundation.dart';
+
+import '../models/task.dart';
+import '../services/task_store.dart';
+
+class TaskListViewModel extends ChangeNotifier {
+  TaskListViewModel(this._store);
+
+  final TaskStore _store;
+  List<Task> _tasks = [];
+  List<Task> get tasks => List.unmodifiable(_tasks);
+
+  Future<void> load() async {
+    _tasks = await _store.load();
+    notifyListeners();
+  }
+
+  Future<void> add(String title) async {
+    if (title.trim().isEmpty) return;
+    final id = DateTime.now().microsecondsSinceEpoch.toString();
+    await _update([..._tasks, Task(id: id, title: title.trim())]);
+  }
+
+  Future<void> toggle(Task task) =>
+      _update([for (final item in _tasks) item.id == task.id ? item.toggled() : item]);
+
+  Future<void> _update(List<Task> tasks) {
+    _tasks = tasks;
+    notifyListeners();
+    return _store.save(tasks);
+  }
+}
+=== lib/views/task_list_view.dart
+import 'package:material_ui/material_ui.dart';
+
+import '../view_models/task_list_view_model.dart';
+
+class TaskListView extends StatefulWidget {
+  const TaskListView({super.key, required this.model});
+
+  final TaskListViewModel model;
+
+  @override
+  State<TaskListView> createState() => _TaskListViewState();
+}
+
+class _TaskListViewState extends State<TaskListView> {
+  final _draft = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    widget.model.load();
+  }
+
+  @override
+  void dispose() {
+    _draft.dispose();
+    super.dispose();
+  }
+
+  void _add() {
+    widget.model.add(_draft.text);
+    _draft.clear();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('@@TITLE@@')),
+        body: ListenableBuilder(
+          listenable: widget.model,
+          builder: (context, _) => ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              TextField(
+                controller: _draft,
+                onSubmitted: (_) => _add(),
+                decoration: InputDecoration(
+                  labelText: '@@NEW@@',
+                  border: const OutlineInputBorder(),
+                  suffixIcon: IconButton(icon: const Icon(Icons.add), onPressed: _add),
+                ),
+              ),
+              const SizedBox(height: 16),
+              if (widget.model.tasks.isEmpty) const Text('@@EMPTY@@', textAlign: TextAlign.center),
+              for (final task in widget.model.tasks)
+                CheckboxListTile(
+                  title: Text(task.title),
+                  value: task.done,
+                  onChanged: (_) => widget.model.toggle(task),
+                ),
+            ],
+          ),
+        ),
+      );
+}

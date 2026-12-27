@@ -1,0 +1,18 @@
+#!/bin/bash
+# Ajusta o que o isim build manda ao compilador: macros do SDK da Apple que o dele nao tem;
+# em C++/Objective-C++, C++20 quando nao ha -std (ele ignora CLANG_CXX_LANGUAGE_STANDARD) e sem modulos.
+NM=$(dirname "$(dirname "$(readlink -f "$0")")"); CC=$(command -v clang-21 || command -v clang)
+std=; cpp=; src=; NOMOD=; out=()
+for a in "$@"; do case "$a" in -std=*) std=1;; *.cpp|*.cc|*.mm|*.cxx) cpp=1; src=1;; c++|objective-c++) cpp=1;; *.m) src=1; grep -q "^ *@import" "$a" || NOMOD=1;; *.c) src=1; NOMOD=1;; esac; done
+if [ -n "$cpp$NOMOD" ]; then
+  for a in "$@"; do case "$a" in -fmodules|-fcxx-modules|-fmodule-map-file=*|-fmodules-cache-path=*|-fmodule-name=*|-fimplicit-module-maps) ;; *) out+=("$a");; esac; done
+  [ -z "$std" ] && [ -z "$NOMOD" ] && out=(-std=c++20 "${out[@]}")
+  if [ -n "$cpp" ]; then set -- "${out[@]}" -fno-modules -Xclang -fno-cxx-modules; else set -- "${out[@]}" -fno-modules; fi
+fi
+[ -n "$src" ] && set -- "$@" -include "$NM/compat/nomac-prefix.h" '-D__deprecated=__attribute__((deprecated))' '-D__deprecated_msg(m)=__attribute__((deprecated(m)))' '-D__unused=__attribute__((unused))' '-DDEPRECATED_ATTRIBUTE=__attribute__((deprecated))' '-DDEPRECATED_MSG_ATTRIBUTE(m)=__attribute__((deprecated(m)))' '-DUILocalNotification=NSObject' '-DCG_BOXABLE=__attribute__((objc_boxable))' '-DCFHTTPMessageRef=CFTypeRef' '-DkCFNull=((id)[NSNull null])' -Wno-macro-redefined -Wno-deprecated-declarations
+# o que já foi compilado em qualquer projeto é reaproveitado (ccache), mesmo em outra pasta
+if [ -n "$src" ] && [ -x "$NM/ccache/ccache" ]; then
+  export CCACHE_DIR=$NM/ccache/dados CCACHE_NOHASHDIR=1 CCACHE_MAXSIZE=3G CCACHE_SLOPPINESS=time_macros,include_file_mtime,include_file_ctime,locale CCACHE_COMPILERCHECK=content
+  LD_LIBRARY_PATH=$NM/ccache exec "$NM/ccache/ccache" "$CC" "$@"
+fi
+exec "$CC" "$@"

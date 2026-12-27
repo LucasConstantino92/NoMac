@@ -1,0 +1,3 @@
+#!/bin/bash
+case " $* " in *.m\ *|*.mm\ *) set -- -include "$(dirname "$(readlink -f "$0")")/prefix.h" "$@";; esac
+exec isim cc -Wno-unused-command-line-argument "$@"

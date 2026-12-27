@@ -1,0 +1,125 @@
+=== App.tsx
+import { StatusBar } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+
+import { TaskListScreen } from './src/screens/TaskListScreen';
+
+export default function App() {
+  return (
+    <SafeAreaProvider>
+      <StatusBar barStyle="dark-content" />
+      <TaskListScreen />
+    </SafeAreaProvider>
+  );
+}
+=== src/models/task.ts
+export type Task = {
+  id: string;
+  title: string;
+  done: boolean;
+};
+=== src/components/TaskRow.tsx
+import { Pressable, StyleSheet, Text } from 'react-native';
+
+import type { Task } from '../models/task';
+
+type Props = { task: Task; onToggle: (id: string) => void };
+
+export function TaskRow({ task, onToggle }: Props) {
+  return (
+    <Pressable style={styles.row} onPress={() => onToggle(task.id)}>
+      <Text style={[styles.text, task.done && styles.done]}>{task.title}</Text>
+      <Text style={styles.text}>{task.done ? '✓' : '○'}</Text>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  row: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: '#e5e7eb' },
+  text: { fontSize: 17 },
+  done: { textDecorationLine: 'line-through', color: '#9ca3af' },
+});
+=== src/services/taskStore.ts
+import type { Task } from '../models/task';
+
+export interface TaskStore {
+  load(): Promise<Task[]>;
+  save(tasks: Task[]): Promise<void>;
+}
+
+// @@MEMORY@@
+let saved: Task[] = [];
+export const taskStore: TaskStore = {
+  load: async () => saved,
+  save: async (tasks) => { saved = tasks; },
+};
+=== src/viewModels/useTaskList.ts
+import { useEffect, useState } from 'react';
+
+import type { Task } from '../models/task';
+import { taskStore } from '../services/taskStore';
+
+export function useTaskList(store = taskStore) {
+  const [tasks, setTasks] = useState<Task[]>([]);
+
+  useEffect(() => {
+    store.load().then(setTasks);
+  }, [store]);
+
+  const update = (next: Task[]) => {
+    setTasks(next);
+    store.save(next);
+  };
+
+  return {
+    tasks,
+    add: (title: string) => {
+      if (title.trim()) update([...tasks, { id: String(Date.now()), title: title.trim(), done: false }]);
+    },
+    toggle: (id: string) => update(tasks.map((task) => (task.id === id ? { ...task, done: !task.done } : task))),
+  };
+}
+=== src/screens/TaskListScreen.tsx
+import { useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { TaskRow } from '../components/TaskRow';
+import { useTaskList } from '../viewModels/useTaskList';
+
+export function TaskListScreen() {
+  const { tasks, add, toggle } = useTaskList();
+  const [draft, setDraft] = useState('');
+
+  const submit = () => {
+    add(draft);
+    setDraft('');
+  };
+
+  return (
+    <SafeAreaView style={styles.screen}>
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <Text style={styles.title}>@@TITLE@@</Text>
+        <View style={styles.form}>
+          <TextInput style={styles.input} placeholder="@@NEW@@" placeholderTextColor="#6b7280" value={draft} onChangeText={setDraft} onSubmitEditing={submit} />
+          <Pressable style={styles.button} onPress={submit}>
+            <Text style={styles.buttonText}>@@ADD@@</Text>
+          </Pressable>
+        </View>
+        {tasks.length === 0 && <Text style={styles.empty}>@@EMPTY@@</Text>}
+        {tasks.map((task) => <TaskRow key={task.id} task={task} onToggle={toggle} />)}
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: '#fff' },
+  content: { padding: 20, gap: 12 },
+  title: { fontSize: 32, fontWeight: '700' },
+  form: { flexDirection: 'row', gap: 8 },
+  input: { flex: 1, height: 46, borderWidth: 1, borderColor: '#c9ced6', borderRadius: 12, paddingHorizontal: 14, fontSize: 16 },
+  button: { height: 46, paddingHorizontal: 18, borderRadius: 12, justifyContent: 'center', backgroundColor: '#4f46e5' },
+  buttonText: { color: '#fff', fontSize: 16, fontWeight: '600' },
+  empty: { color: '#6b7280', fontSize: 16 },
+});

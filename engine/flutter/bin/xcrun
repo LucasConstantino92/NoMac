@@ -1,0 +1,11 @@
+#!/bin/bash
+# xcrun para as bibliotecas nativas (build hooks) dos plugins do Flutter: resolve as ferramentas do LLVM e o SDK do motor.
+AQUI=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
+while [ $# -gt 0 ]; do case "$1" in
+ --sdk|-sdk) shift 2;;
+ -find|--find|-f) shift; [ "$1" = clang ] && { echo "$AQUI/clang-ios"; exit; }; [ "$1" = ld ] && set -- ld64.lld; command -v "llvm-$1" || command -v "$1"; exit;;
+ --show-sdk-path|-show-sdk-path) echo "${HOME:-$(getent passwd "$(id -u)" | cut -d: -f6)}/.local/share/nomac/flutter/apoio/iPhoneSimulator.sdk"; exit;; *) break;; esac; done
+t=$1; shift
+case $t in clang) exec "$AQUI/clang-ios" "$@";; codesign) exit 0;; dsymutil) while [ $# -gt 0 ]; do [ "$1" = -o ] && mkdir -p "$2"; shift; done; exit 0;; install_name_tool) t=install-name-tool;; libtool) t=libtool-darwin;; esac
+command -v "llvm-$t" >/dev/null && exec "llvm-$t" "$@"
+echo "xcrun: $t não existe aqui" >&2; exit 72

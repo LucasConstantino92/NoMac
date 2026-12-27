@@ -1,0 +1,170 @@
+=== Features/Tasks/Domain/TaskItem.swift
+import Foundation
+
+struct TaskItem: Identifiable, Codable, Equatable {
+    var id = UUID()
+    var title: String
+    var done = false
+}
+=== Features/Tasks/Domain/TaskRepository.swift
+protocol TaskRepository {
+    func all() -> [TaskItem]
+    func save(_ tasks: [TaskItem])
+}
+=== Features/Tasks/Domain/TaskUseCases.swift
+import Foundation
+
+struct TaskUseCases {
+    let repository: TaskRepository
+
+    func list() -> [TaskItem] { repository.all() }
+
+    func add(title: String) -> [TaskItem] {
+        let title = title.trimmingCharacters(in: .whitespaces)
+        guard !title.isEmpty else { return repository.all() }
+        return update { $0.append(TaskItem(title: title)) }
+    }
+
+    func toggle(id: TaskItem.ID) -> [TaskItem] {
+        update { tasks in
+            guard let index = tasks.firstIndex(where: { $0.id == id }) else { return }
+            tasks[index].done.toggle()
+        }
+    }
+
+    private func update(_ change: (inout [TaskItem]) -> Void) -> [TaskItem] {
+        var tasks = repository.all()
+        change(&tasks)
+        repository.save(tasks)
+        return tasks
+    }
+}
+=== Features/Tasks/Data/UserDefaultsTaskRepository.swift
+import Foundation
+
+struct UserDefaultsTaskRepository: TaskRepository {
+    private let key = "tasks"
+
+    func all() -> [TaskItem] {
+        guard let data = UserDefaults.standard.object(forKey: key) as? Data else { return [] }
+        return (try? JSONDecoder().decode([TaskItem].self, from: data)) ?? []
+    }
+
+    func save(_ tasks: [TaskItem]) {
+        UserDefaults.standard.set(try? JSONEncoder().encode(tasks), forKey: key)
+    }
+}
+=== Features/Tasks/Presentation/TaskListModel.swift
+import Observation
+
+@MainActor
+@Observable
+final class TaskListModel {
+    private(set) var tasks: [TaskItem]
+    var draft = ""
+    var canAdd: Bool { !draft.isEmpty }
+
+    @ObservationIgnored private let useCases: TaskUseCases
+
+    init(useCases: TaskUseCases) {
+        self.useCases = useCases
+        tasks = useCases.list()
+    }
+
+    func add() {
+        tasks = useCases.add(title: draft)
+        draft = ""
+    }
+
+    func toggle(_ task: TaskItem) {
+        tasks = useCases.toggle(id: task.id)
+    }
+}
+=== Features/Tasks/Presentation/TaskListView.swift
+import SwiftUI
+
+struct TaskListView: View {
+    @State var model: TaskListModel
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    TextField("@@NEW@@", text: $model.draft)
+                        .onSubmit(model.add)
+                    Button("@@ADD@@", action: model.add)
+                        .disabled(!model.canAdd)
+                }
+                Section {
+                    if model.tasks.isEmpty {
+                        Text("@@EMPTY@@").foregroundStyle(.secondary)
+                    }
+                    ForEach(model.tasks) { task in
+                        TaskRow(task: task) { model.toggle(task) }
+                    }
+                }
+            }
+            .navigationTitle("@@TITLE@@")
+        }
+    }
+}
+=== Features/Tasks/Presentation/TaskRow.swift
+import SwiftUI
+
+struct TaskRow: View {
+    let task: TaskItem
+    let onToggle: () -> Void
+
+    var body: some View {
+        Button(action: onToggle) {
+            HStack {
+                Text(task.title).strikethrough(task.done)
+                Spacer()
+                Image(systemName: task.done ? "checkmark.circle.fill" : "circle")
+            }
+        }
+    }
+}
+=== App/AppContainer.swift
+@MainActor
+struct AppContainer {
+    let tasks: TaskRepository = UserDefaultsTaskRepository()
+
+    func makeTaskList() -> TaskListModel {
+        TaskListModel(useCases: TaskUseCases(repository: tasks))
+    }
+}
+=== ContentView.swift
+import SwiftUI
+
+struct ContentView: View {
+    private let container = AppContainer()
+
+    var body: some View {
+        TaskListView(model: container.makeTaskList())
+    }
+}
+
+#Preview {
+    ContentView()
+}
+=== PrivacyInfo.xcprivacy
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>NSPrivacyTracking</key>
+	<false/>
+	<key>NSPrivacyAccessedAPITypes</key>
+	<array>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryUserDefaults</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>CA92.1</string>
+			</array>
+		</dict>
+	</array>
+</dict>
+</plist>

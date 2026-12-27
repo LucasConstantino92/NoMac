@@ -1,0 +1,56 @@
+=== App.tsx
+import { useState } from 'react';
+import { Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+
+type Task = { id: number; title: string; done: boolean };
+
+export default function App() {
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [draft, setDraft] = useState('');
+
+  const submit = () => {
+    if (!draft.trim()) return;
+    setTasks((all) => [...all, { id: Date.now(), title: draft.trim(), done: false }]);
+    setDraft('');
+  };
+  const toggle = (id: number) => setTasks((all) => all.map((t) => (t.id === id ? { ...t, done: !t.done } : t)));
+
+  return (
+    <SafeAreaProvider>
+      <StatusBar barStyle="dark-content" />
+      <SafeAreaView style={styles.screen}>
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          <Text style={styles.title}>@@TITLE@@</Text>
+          <View style={styles.form}>
+            <TextInput style={styles.input} placeholder="@@NEW@@" placeholderTextColor="#6b7280" value={draft} onChangeText={setDraft} onSubmitEditing={submit} />
+            <Pressable style={styles.button} onPress={submit}>
+              <Text style={styles.buttonText}>@@ADD@@</Text>
+            </Pressable>
+          </View>
+          {tasks.length === 0 && <Text style={styles.empty}>@@EMPTY@@</Text>}
+          {tasks.map((task) => (
+            <Pressable key={task.id} style={styles.row} onPress={() => toggle(task.id)}>
+              <Text style={[styles.text, task.done && styles.done]}>{task.title}</Text>
+              <Text style={styles.text}>{task.done ? '✓' : '○'}</Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+      </SafeAreaView>
+    </SafeAreaProvider>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: '#fff' },
+  content: { padding: 20, gap: 12 },
+  title: { fontSize: 32, fontWeight: '700' },
+  form: { flexDirection: 'row', gap: 8 },
+  input: { flex: 1, height: 46, borderWidth: 1, borderColor: '#c9ced6', borderRadius: 12, paddingHorizontal: 14, fontSize: 16 },
+  button: { height: 46, paddingHorizontal: 18, borderRadius: 12, justifyContent: 'center', backgroundColor: '#4f46e5' },
+  buttonText: { color: '#fff', fontSize: 16, fontWeight: '600' },
+  empty: { color: '#6b7280', fontSize: 16 },
+  row: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: '#e5e7eb' },
+  text: { fontSize: 17 },
+  done: { textDecorationLine: 'line-through', color: '#9ca3af' },
+});

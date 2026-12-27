@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NoMac</title>
+<link rel="stylesheet" href="/style.css"><link rel="icon" href="/icon.png">
+</head>
+<body class="sem-projeto">
+<header>
+  <b class="marca"><img src="/icon.png" alt="">NoMac</b>
+  <div class="grupo com-projeto">
+    <button id="run" class="primario" title="Compilar e abrir no iPhone (Ctrl+R)"><svg viewBox="0 0 16 16"><path d="M4 2.5v11l9-5.5z"/></svg>Executar</button>
+    <button id="stop" title="Parar (Ctrl+.)"><svg viewBox="0 0 16 16"><rect x="3.5" y="3.5" width="9" height="9" rx="1"/></svg>Parar</button>
+    <button id="test" title="Rodar os testes (Ctrl+U)">Testar</button>
+  </div>
+  <div class="grupo com-projeto">
+    <select id="scheme" aria-label="Esquema"></select>
+  </div>
+  <div class="grupo" id="grupo-aparelho">
+    <select id="device" aria-label="Aparelho"></select>
+    <button id="power" disabled title="Ligar o iPhone sem abrir um app">Ligar iPhone</button>
+    <button id="soltar" title="iPhone fixo nesta janela ou solto na área de trabalho">Soltar iPhone</button>
+  </div>
+  <button id="abrir-previa" class="com-projeto" aria-pressed="false" title="Ver as telas do arquivo aberto enquanto escreve" hidden>Prévia</button>
+  <button id="ver-ia" class="com-projeto" aria-pressed="true" title="Mostrar ou esconder o assistente (Ctrl+I)">Assistente</button>
+  <p id="status" role="status"></p>
+  <button id="aparencia" title="Mudar as cores do NoMac">Tema</button>
+  <select id="lingua" aria-label="Idioma" title="Idioma"></select>
+</header>
+
+<main id="inicio">
+  <div class="caixa">
+    <h1>Crie apps de iPhone no Windows</h1>
+    <div class="acoes">
+      <button id="novo" class="primario">Novo app</button>
+      <button class="abrir">Abrir projeto</button>
+      <button id="so-iphone" disabled>Só o iPhone</button>
+    </div>
+    <p class="erro" id="erro-inicio" role="alert" hidden></p>
+    <section id="recentes" hidden><h2>Recentes</h2><ul></ul></section>
+    <section id="terminal" hidden>
+      <h2>No terminal</h2>
+      <label><input type="checkbox" id="terminal-liga"> Abrir o iPhone com a tecla i do <code>npx expo start</code></label>
+      <p class="fraco">Ou use <code>nomac run</code> na pasta do projeto: serve para Expo, React Native, Flutter e Swift.</p>
+      <p class="fraco" id="terminal-nota" hidden>Vale para os terminais abertos a partir de agora. Feche e abra o VS Code.</p>
+    </section>
+    <section id="ambiente" hidden>
+      <h2>Falta preparar este computador</h2>
+      <ul id="doctor"></ul>
+      <fieldset id="extras">
+        <legend>Preparar também para</legend>
+        <label><input type="checkbox" id="quer-react" checked> Expo e React Native</label>
+        <label><input type="checkbox" id="quer-flutter" checked> Flutter</label>
+      </fieldset>
+      <p id="passo" role="status" hidden></p>
+      <div class="acoes"><button id="preparar" class="primario">Instalar tudo</button><button id="verificar">Verificar de novo</button><button id="parar-preparo" hidden>Cancelar</button></div>
+    </section>
+  </div>
+</main>
+
+<main id="oficina">
+  <nav aria-label="Arquivos">
+    <div class="titulo"><span id="nome"></span>
+      <button id="abrir-ajustes" title="Nome, ícone, versão, permissões e bibliotecas" aria-label="Ajustes do app"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button>
+      <button id="novo-arquivo" title="Novo arquivo" aria-label="Novo arquivo">+</button></div>
+    <div class="troca" role="radiogroup" aria-label="Lado esquerdo"><button id="ver-arquivos" role="radio" aria-checked="true">Arquivos</button><button id="ver-busca" role="radio" aria-checked="false" title="Buscar no projeto (Ctrl+Shift+F)">Buscar</button><button id="ver-git" role="radio" aria-checked="false">Git <span id="n-git"></span></button></div>
+    <div id="arvore" role="tree"></div>
+    <form id="busca">
+      <input id="busca-texto" aria-label="Buscar no projeto" placeholder="Buscar no projeto" spellcheck="false" autocomplete="off">
+      <div class="modos"><button type="button" id="busca-exact" aria-pressed="false" title="Diferenciar maiúsculas">Aa</button><button type="button" id="busca-word" aria-pressed="false" title="Palavra inteira">ab|</button><button type="button" id="busca-regex" aria-pressed="false" title="Expressão regular">.*</button></div>
+      <input id="busca-troca" aria-label="Trocar por" placeholder="Trocar por" spellcheck="false" autocomplete="off">
+      <button type="button" id="busca-trocar" disabled>Trocar tudo</button>
+      <p role="status"><span id="busca-estado"></span> <button type="button" id="busca-desfazer" hidden>Desfazer</button></p>
+      <div id="busca-lista"></div>
+    </form>
+    <div id="git"></div>
+    <div class="rodape"><button class="abrir">Abrir outro</button><button id="pasta">Ver pasta</button></div>
+  </nav>
+  <section id="centro">
+    <div id="abas" role="tablist"></div>
+    <div id="editor"></div>
+    <div id="comparar" hidden><div><b></b><button id="comparar-abrir">Editar arquivo</button><button id="comparar-fechar" aria-label="Fechar comparação">×</button></div><section></section></div>
+    <div id="vazio">Escolha um arquivo ao lado para editar.</div>
+    <div id="painel">
+      <div id="puxador" title="Arraste para mudar a altura"></div>
+      <div class="barra">
+        <button data-painel="problemas">Problemas <span id="n-problemas"></span></button>
+        <button data-painel="testes">Testes <span id="n-testes"></span></button>
+        <button data-painel="registro">Registro</button>
+        <button data-painel="depurador">Depurador <span id="n-depurador"></span></button>
+        <button data-painel="falhas">Falhas <span id="n-falhas"></span></button>
+        <button data-painel="desempenho">Desempenho</button>
+        <button data-painel="publicar">Publicar <span id="n-publicar"></span></button>
+      </div>
+      <div id="problemas" class="conteudo"></div>
+      <div id="testes" class="conteudo"></div>
+      <div id="falhas" class="conteudo"></div>
+      <div id="desempenho" class="conteudo"></div>
+      <div id="publicar" class="conteudo"></div>
+      <div id="depurador" class="conteudo">
+        <div id="dep-topo" role="status"></div>
+        <div id="dep-pontos"></div>
+        <div id="dep-pilha" aria-label="Pilha de chamadas"></div>
+        <div id="dep-vars" aria-label="Variáveis"></div>
+        <form id="dep-conta"><input id="dep-texto" placeholder="Calcular: nome da variável ou conta" aria-label="Calcular" spellcheck="false" autocomplete="off"><div id="dep-contas"></div></form>
+      </div>
+      <pre id="registro" class="conteudo" tabindex="0"></pre>
+    </div>
+  </section>
+  <section id="ia" aria-label="Assistente">
+    <div class="ia-topo">
+      <div class="troca" role="radiogroup" aria-label="Quem responde"></div>
+      <button id="ia-ajustes" popovertarget="modelos" title="Modelo, esforço e conta" aria-label="Modelo, esforço e conta" hidden><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3.1 14H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 3.1V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.1a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+      <button id="ia-historico" popovertarget="conversas" title="Conversas anteriores" aria-label="Conversas anteriores"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.4M3.5 3.8v4.6h4.6M12 7.5V12l3 2"/></svg></button>
+      <button id="ia-nova" title="Começar outra conversa. Esta fica no histórico">Nova conversa</button>
+    </div>
+    <div id="conversa" aria-live="polite"></div>
+    <form id="ia-form">
+      <p class="erro" id="ia-erro" role="alert" hidden></p>
+      <textarea id="ia-texto" rows="3" aria-label="Pedido ao assistente"></textarea>
+      <div class="ia-pe"><label><input type="checkbox" id="ia-edita" checked> Pode mudar os arquivos</label><button id="ia-enviar" class="primario">Enviar</button></div>
+    </form>
+  </section>
+  <aside aria-label="Simulador">
+    <div id="palco">
+      <div id="aparelho" hidden><canvas id="tela" tabindex="0" aria-label="Tela do iPhone simulado"></canvas></div>
+      <p id="aviso"></p>
+    </div>
+    <div id="previa" hidden><div class="barra"><b></b><button id="previa-tema">Escuro</button><button id="previa-fechar">Voltar ao iPhone</button></div><section></section></div>
+    <div class="barra" id="controles">
+      <button data-cmd="home">Início</button><button id="bloquear">Bloquear</button>
+      <button data-cmd="rotate left">Girar</button><button id="tema">Escuro</button><button id="foto">Foto</button><button id="abrir-simular" title="Notificação, link, localização, Face ID e memória">Simular</button>
+    </div>
+    <button id="no-iphone" hidden>Abrir no meu iPhone</button>
+    <label class="opcao" id="opcao-salvar"><input type="checkbox" id="ao-salvar" checked> Executar ao salvar</label>
+  </aside>
+</main>
+
+<dialog id="dialogo"><form method="dialog"><h2></h2><div class="campos"></div><p class="erro" role="alert" hidden></p>
+  <div class="acoes"><button value="ok" class="primario"></button><button value="cancelar" formnovalidate>Cancelar</button></div></form></dialog>
+<dialog id="novo-app"><form><h2>Novo app</h2>
+  <fieldset id="tecnologias"><legend>Tecnologia</legend></fieldset>
+  <fieldset id="arquiteturas"><legend>Arquitetura</legend></fieldset>
+  <div class="dupla"><label>Nome do app<input id="novo-nome" required maxlength="40" spellcheck="false" placeholder="MeuApp"></label><label>Identificador da organização<input id="novo-org" required spellcheck="false" value="com.example"></label></div>
+  <section id="requisitos" aria-live="polite"><p></p><ul></ul></section>
+  <p class="erro" role="alert" hidden></p>
+  <div class="acoes"><button class="primario">Escolher pasta e criar</button><button type="button" id="novo-cancelar">Cancelar</button></div></form></dialog>
+<dialog id="abrir-nome" aria-label="Abrir arquivo pelo nome"><input placeholder="Nome do arquivo" aria-label="Nome do arquivo" spellcheck="false" autocomplete="off"><div></div></dialog>
+<div id="modelos" popover aria-label="Modelo, esforço e conta"></div>
+<div id="conversas" popover aria-label="Conversas anteriores"></div>
+<div id="simular" popover aria-label="Simular"></div>
+<div id="menu" popover role="menu"></div>
+<dialog id="temas"><h2>Tema</h2><div class="grade"></div>
+  <h2 class="parte">Ícones de pastas e arquivos</h2><div id="icones"></div>
+  <form id="criar-tema"><h2>Criar com a IA</h2><div><input id="tema-texto" maxlength="500" aria-label="Descreva o tema" placeholder="Ex.: pôr do sol na praia, com roxo e laranja"><button class="primario" id="tema-criar">Criar tema</button></div><p id="tema-estado" role="status"></p></form>
+  <div class="acoes"><button id="temas-fechar" autofocus>Fechar</button></div></dialog>
+<dialog id="ajustes" aria-label="Ajustes do app"></dialog>
+<dialog id="celular"><h2>Abrir no meu iPhone</h2>
+  <img alt="QR code para abrir no Expo Go">
+  <ol><li>Instale o Expo Go, grátis na App Store.</li><li>Deixe o iPhone no mesmo Wi-Fi deste computador.</li><li>Aponte a câmera do iPhone para o código e toque em Expo Go.</li></ol>
+  <p id="celular-estado" role="status"></p>
+  <p class="fraco">Se o Windows perguntar, permita o NoMac na rede. Só o iPhone que ler este código consegue abrir.</p>
+  <div class="acoes"><button id="celular-fechar" class="primario">Fechar</button><button id="celular-parar">Desligar o iPhone da rede</button></div></dialog>
+<script src="/vs/loader.js"></script>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

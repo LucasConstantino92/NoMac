@@ -1,0 +1,4 @@
+module MachO [system] [extern_c] {
+  header "MachO.h"
+  export *
+}

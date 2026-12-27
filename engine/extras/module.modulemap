@@ -1,0 +1,4 @@
+module CNoMacExtras [system] {
+  header "CNoMacExtras.h"
+  export *
+}

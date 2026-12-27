@@ -1,0 +1,56 @@
+=== ContentView.swift
+import SwiftUI
+
+struct TaskItem: Identifiable {
+    let id = UUID()
+    var title: String
+    var done = false
+}
+
+struct ContentView: View {
+    @State private var tasks: [TaskItem] = []
+    @State private var draft = ""
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    TextField("@@NEW@@", text: $draft)
+                        .onSubmit(add)
+                    Button("@@ADD@@", action: add)
+                        .disabled(draft.isEmpty)
+                }
+                Section {
+                    if tasks.isEmpty {
+                        Text("@@EMPTY@@").foregroundStyle(.secondary)
+                    }
+                    ForEach(tasks) { task in
+                        Button { toggle(task) } label: {
+                            HStack {
+                                Text(task.title).strikethrough(task.done)
+                                Spacer()
+                                Image(systemName: task.done ? "checkmark.circle.fill" : "circle")
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle("@@TITLE@@")
+        }
+    }
+
+    private func add() {
+        guard !draft.isEmpty else { return }
+        tasks.append(TaskItem(title: draft))
+        draft = ""
+    }
+
+    private func toggle(_ task: TaskItem) {
+        guard let index = tasks.firstIndex(where: { $0.id == task.id }) else { return }
+        tasks[index].done.toggle()
+    }
+}
+
+#Preview {
+    ContentView()
+}

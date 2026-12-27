@@ -1,0 +1,18 @@
+{
+ "SpringBoard": {},
+ "nomes": {
+  "MobileSMS": "Messages",
+  "Shortcuts": "Shortcuts",
+  "telefone": "Phone",
+  "contatos": "Contacts",
+  "calendario": "Calendar",
+  "relogio": "Clock",
+  "notas": "Notes",
+  "lembretes": "Reminders",
+  "calculadora": "Calculator",
+  "fotos": "Photos",
+  "mapas": "Maps",
+  "camera": "Camera"
+ },
+ "Settings": {}
+}

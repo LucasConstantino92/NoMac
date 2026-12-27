@@ -1,0 +1,135 @@
+=== Models/TaskItem.swift
+import Foundation
+
+struct TaskItem: Identifiable, Codable, Equatable {
+    var id = UUID()
+    var title: String
+    var done = false
+}
+=== Services/TaskStore.swift
+import Foundation
+
+protocol TaskStore {
+    func load() -> [TaskItem]
+    func save(_ tasks: [TaskItem])
+}
+
+struct UserDefaultsTaskStore: TaskStore {
+    private let key = "tasks"
+
+    func load() -> [TaskItem] {
+        guard let data = UserDefaults.standard.object(forKey: key) as? Data else { return [] }
+        return (try? JSONDecoder().decode([TaskItem].self, from: data)) ?? []
+    }
+
+    func save(_ tasks: [TaskItem]) {
+        UserDefaults.standard.set(try? JSONEncoder().encode(tasks), forKey: key)
+    }
+}
+=== ViewModels/TaskListViewModel.swift
+import Observation
+
+@MainActor
+@Observable
+final class TaskListViewModel {
+    private(set) var tasks: [TaskItem]
+    var draft = ""
+    var canAdd: Bool { !draft.isEmpty }
+
+    @ObservationIgnored private let store: TaskStore
+
+    init(store: TaskStore) {
+        self.store = store
+        tasks = store.load()
+    }
+
+    func add() {
+        guard canAdd else { return }
+        tasks.append(TaskItem(title: draft))
+        draft = ""
+        store.save(tasks)
+    }
+
+    func toggle(_ task: TaskItem) {
+        guard let index = tasks.firstIndex(where: { $0.id == task.id }) else { return }
+        tasks[index].done.toggle()
+        store.save(tasks)
+    }
+}
+=== Views/TaskListView.swift
+import SwiftUI
+
+struct TaskListView: View {
+    @State var model: TaskListViewModel
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    TextField("@@NEW@@", text: $model.draft)
+                        .onSubmit(model.add)
+                    Button("@@ADD@@", action: model.add)
+                        .disabled(!model.canAdd)
+                }
+                Section {
+                    if model.tasks.isEmpty {
+                        Text("@@EMPTY@@").foregroundStyle(.secondary)
+                    }
+                    ForEach(model.tasks) { task in
+                        TaskRow(task: task) { model.toggle(task) }
+                    }
+                }
+            }
+            .navigationTitle("@@TITLE@@")
+        }
+    }
+}
+=== Views/TaskRow.swift
+import SwiftUI
+
+struct TaskRow: View {
+    let task: TaskItem
+    let onToggle: () -> Void
+
+    var body: some View {
+        Button(action: onToggle) {
+            HStack {
+                Text(task.title).strikethrough(task.done)
+                Spacer()
+                Image(systemName: task.done ? "checkmark.circle.fill" : "circle")
+            }
+        }
+    }
+}
+=== ContentView.swift
+import SwiftUI
+
+struct ContentView: View {
+    var body: some View {
+        TaskListView(model: TaskListViewModel(store: UserDefaultsTaskStore()))
+    }
+}
+
+#Preview {
+    ContentView()
+}
+=== PrivacyInfo.xcprivacy
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>NSPrivacyTracking</key>
+	<false/>
+	<key>NSPrivacyAccessedAPITypes</key>
+	<array>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryUserDefaults</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>CA92.1</string>
+			</array>
+		</dict>
+	</array>
+</dict>
+</plist>

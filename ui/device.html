@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><title>iPhone</title><link rel="stylesheet" href="/device.css"></head>
+<body>
+<div id="botoes" role="toolbar" aria-label="iPhone">
+  <button data-cmd="home" title="Início"><svg viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="10" rx="3"/></svg></button>
+  <button id="bloquear" title="Bloquear"><svg viewBox="0 0 16 16"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg></button>
+  <button data-cmd="rotate left" title="Girar"><svg viewBox="0 0 16 16"><path d="M3 8a5 5 0 1 0 1.6-3.7M3 2.5v3h3"/></svg></button>
+  <button id="tema" title="Escuro"><svg viewBox="0 0 16 16"><path d="M13 9.6A5.5 5.5 0 0 1 6.4 3 5.5 5.5 0 1 0 13 9.6z"/></svg></button>
+  <button id="foto" title="Foto"><svg viewBox="0 0 16 16"><rect x="2" y="4.5" width="12" height="8.5" rx="2"/><circle cx="8" cy="8.7" r="2.2"/><path d="M6 4.5l.8-1.5h2.4l.8 1.5"/></svg></button>
+  <i></i>
+  <button id="topo" title="Sempre na frente" aria-pressed="false"><svg viewBox="0 0 16 16"><path d="M5.5 2.5h5M6.5 2.5v4L4.5 9h7l-2-2.5v-4M8 9v4.5"/></svg></button>
+  <button id="fixar" title="Fixar no NoMac"><svg viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="2"/><path d="M9.5 3v10"/></svg></button>
+  <button id="fechar" title="Desligar o iPhone"><svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+</div>
+<div id="aparelho"><canvas id="tela" tabindex="0" aria-label="Tela do iPhone simulado"></canvas><p id="aviso" role="status"></p></div>
+<div id="canto" title="Mudar o tamanho"></div>
+<script type="module" src="/device.js"></script>
+</body>
+</html>

@@ -1,0 +1,322 @@
+#import "NoMacShared.h"
+#import "NoMacObjC.h"
+#import <UIKit/UIKit.h>
+#import <objc/runtime.h>
+
+@implementation NSDictionary (NoMacExtras)
+- (NSArray *)keysSortedByValueWithOptions:(NSSortOptions)opts usingComparator:(NSComparator)cmptr {
+  return [self.allKeys sortedArrayWithOptions:opts usingComparator:^NSComparisonResult(id a, id b) { return cmptr(self[a], self[b]); }];
+}
+@end
+
+// O simulador desenha sem HDR.
+@implementation UIGraphicsImageRendererFormat (NoMacExtras)
+- (BOOL)prefersExtendedRange { return NO; }
+- (void)setPrefersExtendedRange:(BOOL)on {}
+@end
+
+// A fila atual fica em uma variável que o motor não expõe, mas dispatch_queue_get_label(NULL) a lê logo no início (igual a
+// rn/compat/NoMacCompat.m). Se o código do motor mudar, vale a aproximação: a principal, ou uma comum.
+dispatch_queue_t dispatch_get_current_queue(void) {
+#if defined(__x86_64__)
+  const unsigned char *f = (const unsigned char *)(void *)dispatch_queue_get_label;
+  if (f[9] == 0x48 && f[10] == 0x8d && f[11] == 0x3d && f[16] == 0xff && f[17] == 0x17) {
+    int d; __builtin_memcpy(&d, f + 12, 4);
+    void **v = (void **)(f + 16 + d);
+    void *q = *((void **(*)(void *))v[0])(v);
+    if (q) return (__bridge dispatch_queue_t)q;
+  }
+#endif
+  return NSThread.isMainThread ? dispatch_get_main_queue() : dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0);
+}
+
+// No iPhone, uma camada nova pede o ajuste de quem a recebeu, e layoutIfNeeded desce até as camadas de dentro.
+static IMP troca(Class dona, SEL qual, id bloco) {
+  Method m = class_getInstanceMethod(dona, qual);
+  return m ? method_setImplementation(m, imp_implementationWithBlock(bloco)) : NULL;
+}
+static void desce(CALayer *l, void (*real)(id, SEL), int fundo) {
+  real(l, @selector(layoutIfNeeded));
+  if (fundo > 60) return;
+  // As camadas das telas (UIView) o motor já ajusta.
+  for (CALayer *s in l.sublayers.copy) if (![(id)s.delegate isKindOfClass:UIView.class]) desce(s, real, fundo + 1);
+}
+// presentationLayer: no iPhone é uma cópia da mesma classe, feita por init(layer:). O motor devolve uma CALayer comum, e o
+// Swift lia nela os campos da classe do app: valores sem sentido e quedas. Aqui a cópia certa recebe os valores do momento.
+static double valorAgora(CALayer *l, CABasicAnimation *a, double de, double ate) {
+  CFTimeInterval t = [l convertTime:CACurrentMediaTime() fromLayer:nil] - a.beginTime;
+  double d = a.duration > 0 ? a.duration : 0.25, v = t * a.speed / d + a.timeOffset / d, total = a.repeatDuration > 0 ? a.repeatDuration / d : a.repeatCount > 0 ? a.repeatCount : 1;
+  v = v < 0 ? 0 : v > total ? total : v;
+  double p = v >= total ? 1 : v - floor(v);
+  if (a.autoreverses && ((long)v & 1)) p = 1 - p;
+  return de + (ate - de) * p;
+}
+static CALayer *momento(CALayer *l, CALayer *p) {
+  if (!p || p.class == l.class || class_getMethodImplementation(p.class, @selector(initWithLayer:)) == class_getMethodImplementation(l.class, @selector(initWithLayer:))) return p;
+  CALayer *c = [[l.class alloc] initWithLayer:l];
+  if (!c) return p;
+  [CATransaction begin]; CATransaction.disableActions = YES;
+  c.anchorPoint = p.anchorPoint; c.bounds = p.bounds; c.position = p.position; c.zPosition = p.zPosition; c.transform = p.transform; c.opacity = p.opacity;
+  c.backgroundColor = p.backgroundColor; c.cornerRadius = p.cornerRadius; c.borderWidth = p.borderWidth; c.borderColor = p.borderColor;
+  c.shadowOpacity = p.shadowOpacity; c.shadowRadius = p.shadowRadius; c.shadowOffset = p.shadowOffset; c.shadowColor = p.shadowColor;
+  for (NSString *k in l.animationKeys) {
+    CABasicAnimation *a = (id)[l animationForKey:k];
+    if (![a isKindOfClass:CABasicAnimation.class] || !a.keyPath || [p respondsToSelector:NSSelectorFromString(a.keyPath)] || ![c respondsToSelector:NSSelectorFromString(a.keyPath)]) continue;
+    id de = a.fromValue ?: [l valueForKey:a.keyPath], ate = a.toValue ?: [l valueForKey:a.keyPath];
+    if ([de isKindOfClass:NSNumber.class] && [ate isKindOfClass:NSNumber.class]) [c setValue:@(valorAgora(l, a, [de doubleValue], [ate doubleValue])) forKey:a.keyPath];
+  }
+  [CATransaction commit];
+  objc_setAssociatedObject(c, sel_registerName("nomacModelo"), l, OBJC_ASSOCIATION_RETAIN);
+  return c;
+}
+// Campos dinâmicos de uma camada (@NSManaged, @dynamic): no iPhone o CALayer cria a leitura e a escrita, pede a ação da
+// mudança e redesenha a cada quadro enquanto uma animação deles corre. É assim que o Lottie anda.
+static NSString *campoDinamico(Class c, SEL sel, char *tipo) {
+  NSString *n = NSStringFromSelector(sel);
+  BOOL grava = [n hasPrefix:@"set"] && [n hasSuffix:@":"] && n.length > 4;
+  if (grava) n = [[n substringWithRange:NSMakeRange(3, 1)].lowercaseString stringByAppendingString:[n substringWithRange:NSMakeRange(4, n.length - 5)]];
+  objc_property_t p = [n containsString:@":"] ? NULL : class_getProperty(c, n.UTF8String);
+  char *d = p ? property_copyAttributeValue(p, "D") : NULL, *t = d ? property_copyAttributeValue(p, "T") : NULL;
+  *tipo = t ? *t : 0;
+  free(d); free(t);
+  return *tipo ? n : nil;
+}
+static NSMutableDictionary *campos(CALayer *l) {
+  static char chave;
+  NSMutableDictionary *d = objc_getAssociatedObject(l, &chave);
+  if (!d) objc_setAssociatedObject(l, &chave, d = [NSMutableDictionary new], OBJC_ASSOCIATION_RETAIN);
+  return d;
+}
+static id campoLe(CALayer *l, NSString *n) { return campos(l)[n] ?: [l.class defaultValueForKey:n]; }
+static void campoGrava(CALayer *l, NSString *n, id v) {
+  id<CAAction> a = CATransaction.disableActions ? nil : [l actionForKey:n];
+  campos(l)[n] = v;
+  if (a && (id)a != NSNull.null) [a runActionForKey:n object:l arguments:nil];
+  if ([l.class needsDisplayForKey:n]) [l setNeedsDisplay];
+}
+#define CAMPO(letra, T, ler) case letra: \
+    return class_addMethod(c, sel, grava ? imp_implementationWithBlock(^(CALayer *l, T v) { campoGrava(l, n, @(v)); }) : imp_implementationWithBlock(^T(CALayer *l) { return (T)[campoLe(l, n) ler]; }), grava ? "v@:" #T : #T "@:")
+static BOOL criaCampo(Class c, SEL sel) {
+  char tipo;
+  NSString *n = campoDinamico(c, sel, &tipo);
+  if (!n) return NO;
+  BOOL grava = [NSStringFromSelector(sel) hasSuffix:@":"];
+  switch (tipo) {
+    CAMPO('d', double, doubleValue); CAMPO('f', float, floatValue); CAMPO('B', BOOL, boolValue); CAMPO('c', char, charValue);
+    CAMPO('q', long long, longLongValue); CAMPO('Q', unsigned long long, unsignedLongLongValue); CAMPO('i', int, intValue); CAMPO('I', unsigned, unsignedIntValue);
+    case '@': return class_addMethod(c, sel, grava ? imp_implementationWithBlock(^(CALayer *l, id v) { campoGrava(l, n, v); }) : imp_implementationWithBlock(^id(CALayer *l) { return campoLe(l, n); }), grava ? "v@:@" : "@@:");
+  }
+  return NO;
+}
+// Uma animação de campo que pede desenho chama display a cada quadro, até acabar.
+@interface NoMacQuadro : NSObject { @public __weak CALayer *camada; } @end
+@implementation NoMacQuadro
+- (void)passo:(CADisplayLink *)link {
+  CALayer *l = camada;
+  BOOL corre = NO;
+  for (NSString *k in l.animationKeys) {
+    CAPropertyAnimation *a = (id)[l animationForKey:k];
+    char t;
+    if ([a isKindOfClass:CAPropertyAnimation.class] && a.keyPath && campoDinamico(l.class, NSSelectorFromString(a.keyPath), &t) && [l.class needsDisplayForKey:a.keyPath]) corre = YES;
+  }
+  if (corre) { [l setNeedsDisplay]; return; }
+  [link invalidate];
+  if (l) objc_setAssociatedObject(l, sel_registerName("nomacQuadro"), nil, OBJC_ASSOCIATION_RETAIN);
+}
+@end
+static void ligaCampos(void) {
+  Class meta = object_getClass(CALayer.class);
+  SEL resolve = @selector(resolveInstanceMethod:);
+  BOOL (*antes)(id, SEL, SEL) = (BOOL (*)(id, SEL, SEL))class_getMethodImplementation(meta, resolve);
+  class_replaceMethod(meta, resolve, imp_implementationWithBlock(^BOOL(Class c, SEL sel) { return criaCampo(c, sel) || antes(c, resolve, sel); }), "B@::");
+  __block void (*poe)(id, SEL, id, id); poe = (void (*)(id, SEL, id, id))troca(CALayer.class, @selector(addAnimation:forKey:), ^(CALayer *l, CAPropertyAnimation *a, NSString *k) {
+    poe(l, @selector(addAnimation:forKey:), a, k);
+    char t;
+    if (![a isKindOfClass:CAPropertyAnimation.class] || !a.keyPath || objc_getAssociatedObject(l, sel_registerName("nomacQuadro"))) return;
+    if (!campoDinamico(l.class, NSSelectorFromString(a.keyPath), &t) || ![l.class needsDisplayForKey:a.keyPath]) return;
+    NoMacQuadro *q = [NoMacQuadro new]; q->camada = l;
+    CADisplayLink *link = [CADisplayLink displayLinkWithTarget:q selector:@selector(passo:)];
+    objc_setAssociatedObject(l, sel_registerName("nomacQuadro"), link, OBJC_ASSOCIATION_RETAIN);
+    [link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+  });
+}
+// Um Binding pode ir para outra janela ou outro UIHostingController (avisos, painéis). No iPhone, mudar o valor redesenha todos
+// os que o usam; o motor só redesenhava o dono. Com poucas telas SwiftUI vivas, uma avisa as outras.
+static void ligaTelas(void) {
+  Class tela = objc_getClass("_TtC7SwiftUI12_SUIHostView");
+  if (!tela) return;
+  // "avisadas" só redesenham porque outra pediu: o que elas pedem durante esse desenho não volta para as outras, senão duas
+  // telas ficariam se chamando para sempre.
+  NSHashTable *vivas = [NSHashTable weakObjectsHashTable], *avisadas = [NSHashTable weakObjectsHashTable];
+  __block BOOL avisando = NO, pediu = NO;
+  __block __unsafe_unretained UIView *desenhando = nil;
+  void (*pede)(id, SEL) = (void (*)(id, SEL))class_getMethodImplementation(tela, @selector(setNeedsLayout));
+  void (*daMae)(id, SEL) = (void (*)(id, SEL))class_getMethodImplementation(class_getSuperclass(tela), @selector(layoutSubviews));
+  __block void (*desenha)(id, SEL); desenha = (void (*)(id, SEL))troca(tela, @selector(layoutSubviews), ^(UIView *v) {
+    // Algumas bibliotecas (react-native-pager-view) trocam a classe da tela por uma filha criada na hora. Aí o "super" do motor
+    // volta para esta mesma classe, sem fim: a segunda chamada é a que devia ir para a classe-mãe.
+    if (desenhando == v && object_getClass(v) != tela) { daMae(v, @selector(layoutSubviews)); return; }
+    UIView *antes = desenhando;
+    desenhando = v;
+    BOOL tinha = pediu;
+    pediu = NO;
+    desenha(v, @selector(layoutSubviews));
+    // O motor só sabe as posições na segunda passada; no iPhone já valem na primeira, e quem mede a tela logo depois lia zero.
+    // No máximo uma a cada décimo de segundo, para não dobrar o trabalho durante uma animação.
+    NSTimeInterval agora = CACurrentMediaTime();
+    if (pediu && agora - [objc_getAssociatedObject(v, sel_registerName("nomacPassada")) doubleValue] > 0.1) { objc_setAssociatedObject(v, sel_registerName("nomacPassada"), @(agora), OBJC_ASSOCIATION_RETAIN); desenha(v, @selector(layoutSubviews)); }
+    desenhando = antes;
+    pediu = tinha;
+  });
+  // O mesmo cuidado com o toque e com a troca de claro para escuro.
+  SEL toca = @selector(hitTest:withEvent:), muda = @selector(traitCollectionDidChange:);
+  UIView *(*tocaMae)(id, SEL, CGPoint, id) = (UIView *(*)(id, SEL, CGPoint, id))class_getMethodImplementation(class_getSuperclass(tela), toca);
+  __block __unsafe_unretained UIView *tocando = nil, *mudando = nil;
+  __block UIView *(*tocaTela)(id, SEL, CGPoint, id); tocaTela = (UIView *(*)(id, SEL, CGPoint, id))troca(tela, toca, ^UIView *(UIView *v, CGPoint p, UIEvent *e) {
+    if (tocando == v && object_getClass(v) != tela) return tocaMae(v, toca, p, e);
+    UIView *antes = tocando; tocando = v;
+    UIView *r = tocaTela(v, toca, p, e);
+    tocando = antes; return r;
+  });
+  void (*mudaMae)(id, SEL, id) = (void (*)(id, SEL, id))class_getMethodImplementation(class_getSuperclass(tela), muda);
+  __block void (*mudaTela)(id, SEL, id); mudaTela = (void (*)(id, SEL, id))troca(tela, muda, ^(UIView *v, id t) {
+    if (mudando == v && object_getClass(v) != tela) { mudaMae(v, muda, t); return; }
+    UIView *antes = mudando; mudando = v;
+    mudaTela(v, muda, t);
+    mudando = antes;
+  });
+  class_replaceMethod(tela, @selector(setNeedsLayout), imp_implementationWithBlock(^(UIView *v) {
+    pede(v, @selector(setNeedsLayout));
+    if (avisando || !NSThread.isMainThread) return;
+    [vivas addObject:v];
+    if (desenhando == v) { pediu = YES; if ([avisadas containsObject:v]) return; } else [avisadas removeObject:v];
+    if (vivas.count < 2 || vivas.count > 8) return;
+    avisando = YES;
+    for (UIView *o in vivas.allObjects) if (o != v && o != desenhando && o.window && !o.window.hidden) { [avisadas addObject:o]; [o setNeedsLayout]; }
+    avisando = NO;
+  }), "v@:");
+}
+// O motor roda as tarefas de uma NSOperationQueue sempre em uma fila comum; no iPhone elas rodam na underlyingQueue.
+static __thread void *filaAtual;
+static void naFila(NSOperation *op, void (^real)(void)) {
+  NSOperationQueue *q = NSOperationQueue.currentQueue;
+  dispatch_queue_t f = q && q != NSOperationQueue.mainQueue ? q.underlyingQueue : nil;
+  if (!f || f == dispatch_get_main_queue() || filaAtual == (__bridge void *)f) { real(); return; }
+  dispatch_sync(f, ^{ void *antes = filaAtual; filaAtual = (__bridge void *)f; real(); filaAtual = antes; });
+}
+// init(layer:) e init(windowScene:) do motor chamam outro init da classe do app, que ela pode nem ter; no iPhone só o da
+// classe do sistema roda.
+typedef id (*Constroi)(__attribute__((ns_consumed)) id, SEL, id) NS_RETURNS_RETAINED;
+static Constroi copia, janela;
+static id NS_RETURNS_RETAINED soDoSistema(Constroi original, Class sistema, __attribute__((ns_consumed)) id eu, SEL cmd, id de) {
+  Class minha = object_getClass(eu), base = minha;
+  const char *motor = class_getImageName(sistema);
+  while (base != sistema && class_getImageName(base) != motor) base = class_getSuperclass(base);
+  if (base == minha) return original(eu, cmd, de);
+  object_setClass(eu, base);
+  id r = original(eu, cmd, de);
+  if (r) object_setClass(r, minha);
+  return r;
+}
+static id NS_RETURNS_RETAINED copiaCerta(__attribute__((ns_consumed)) id eu, SEL cmd, id de) { return soDoSistema(copia, CALayer.class, eu, cmd, de); }
+static id NS_RETURNS_RETAINED janelaCerta(__attribute__((ns_consumed)) id eu, SEL cmd, id de) { return soDoSistema(janela, UIWindow.class, eu, cmd, de); }
+// No iPhone o aviso é um valor que o Swift pode alterar; no motor é um objeto fixo.
+@implementation NSNotification (NoMacExtras)
+- (void)nomacMudaUserInfo:(NSDictionary *)novo {
+  Ivar v = class_getInstanceVariable(object_getClass(self), "_userInfo") ?: class_getInstanceVariable(object_getClass(self), "userInfo");
+  if (v) object_setIvarWithStrongDefault(self, v, novo); else NSLog(@"NoMac: aviso sem userInfo editável");
+}
+@end
+@implementation NEHotspotNetwork
+- (NSString *)SSID { return @""; }
+- (NSString *)BSSID { return @""; }
++ (void)fetchCurrentWithCompletionHandler:(void (^)(NEHotspotNetwork *))pronto { dispatch_async(dispatch_get_global_queue(0, 0), ^{ pronto(nil); }); }
+@end
+// A barra de status do simulador segue a tela aberta; os pedidos antigos ficam só anotados.
+@implementation UIApplication (NoMacExtras)
+- (UIStatusBarStyle)statusBarStyle { return [objc_getAssociatedObject(self, _cmd) integerValue]; }
+- (void)setStatusBarStyle:(UIStatusBarStyle)estilo { objc_setAssociatedObject(self, @selector(statusBarStyle), @(estilo), OBJC_ASSOCIATION_RETAIN); }
+- (void)setStatusBarStyle:(UIStatusBarStyle)estilo animated:(BOOL)animado { self.statusBarStyle = estilo; }
+- (void)setStatusBarHidden:(BOOL)some animated:(BOOL)animado {}
+@end
+@implementation NSString (NoMacExtras)
++ (instancetype)stringWithContentsOfFile:(NSString *)caminho usedEncoding:(NSStringEncoding *)qual error:(NSError **)erro {
+  NSData *d = [NSData dataWithContentsOfFile:caminho options:0 error:erro];
+  if (!d) return nil;
+  NSStringEncoding tenta[] = {NSUTF8StringEncoding, NSUTF16StringEncoding, NSISOLatin1StringEncoding};
+  const unsigned char *b = d.bytes;
+  if (d.length > 1 && ((b[0] == 0xFF && b[1] == 0xFE) || (b[0] == 0xFE && b[1] == 0xFF))) tenta[0] = NSUTF16StringEncoding;
+  for (int i = 0; i < 3; i++) {
+    NSString *t = [[self alloc] initWithData:d encoding:tenta[i]];
+    if (t) { if (qual) *qual = tenta[i]; return t; }
+  }
+  return nil;
+}
+@end
+// Ao colocar uma tela que ainda não está em lugar nenhum, o motor chama o removeFromSuperview dela; o iPhone não. Quem para algo
+// ali (a câmera da Expo, por exemplo) parava ao aparecer. Cada classe que tem o seu passa a ignorar essa chamada.
+static void semSaida(UIView *v) {
+  static NSMutableSet *vistas; if (!vistas) vistas = [NSMutableSet new];
+  SEL sai = @selector(removeFromSuperview);
+  for (Class c = v.superview ? Nil : object_getClass(v); c && c != UIView.class && ![vistas containsObject:(id)c]; c = class_getSuperclass(c)) {
+    [vistas addObject:(id)c];
+    Method m = class_getInstanceMethod(c, sai);
+    if (!m || m == class_getInstanceMethod(class_getSuperclass(c), sai)) continue;
+    void (*antes)(id, SEL) = (void (*)(id, SEL))method_getImplementation(m);
+    method_setImplementation(m, imp_implementationWithBlock(^(UIView *t) { if (t.superview) antes(t, sai); }));
+  }
+}
+static void ligaSaida(void) {
+  __block void (*poe)(id, SEL, id); poe = (void (*)(id, SEL, id))troca(UIView.class, @selector(addSubview:), ^(UIView *p, UIView *v) { if (v) semSaida(v); poe(p, @selector(addSubview:), v); });
+  __block void (*em)(id, SEL, id, NSInteger); em = (void (*)(id, SEL, id, NSInteger))troca(UIView.class, @selector(insertSubview:atIndex:), ^(UIView *p, UIView *v, NSInteger i) { if (v) semSaida(v); em(p, @selector(insertSubview:atIndex:), v, i); });
+}
+
+@interface NoMacCamadas : NSObject
+@end
+@implementation NoMacCamadas
++ (void)load {
+  if (objc_getAssociatedObject(CALayer.class, sel_registerName("nomacCamadas"))) return;
+  objc_setAssociatedObject(CALayer.class, sel_registerName("nomacCamadas"), @YES, OBJC_ASSOCIATION_RETAIN);
+  __block void (*ajusta)(id, SEL); ajusta = (void (*)(id, SEL))troca(CALayer.class, @selector(layoutIfNeeded), ^(CALayer *l) { desce(l, ajusta, 0); });
+  __block void (*poe)(id, SEL, id); poe = (void (*)(id, SEL, id))troca(CALayer.class, @selector(addSublayer:), ^(CALayer *l, CALayer *s) { poe(l, @selector(addSublayer:), s); [l setNeedsLayout]; });
+  __block void (*em)(id, SEL, id, unsigned); em = (void (*)(id, SEL, id, unsigned))troca(CALayer.class, @selector(insertSublayer:atIndex:), ^(CALayer *l, CALayer *s, unsigned i) { em(l, @selector(insertSublayer:atIndex:), s, i); [l setNeedsLayout]; });
+  Method m = class_getInstanceMethod(CALayer.class, @selector(initWithLayer:));
+  if (m) copia = (Constroi)method_setImplementation(m, (IMP)copiaCerta);
+  Method j = class_getInstanceMethod(UIWindow.class, @selector(initWithWindowScene:));
+  if (j) janela = (Constroi)method_setImplementation(j, (IMP)janelaCerta);
+  ligaTelas();
+  // O motor só tem estas duas nos campos de texto; as outras telas respondem "nenhuma".
+  for (NSString *n in @[@"inputAccessoryView", @"inputView"]) class_addMethod(UIResponder.class, NSSelectorFromString(n), imp_implementationWithBlock(^id(id r) { return nil; }), "@@:");
+  Class pagina = objc_getClass("WKWebView");
+  for (NSString *n in @[@"pauseAllMediaPlaybackWithCompletionHandler:", @"suspendAllMediaPlayback:", @"resumeAllMediaPlayback:"]) if (pagina)
+    class_addMethod(pagina, NSSelectorFromString(n), imp_implementationWithBlock(^(WKWebView *w, void (^pronto)(void)) {
+      if (![n hasPrefix:@"resume"]) [w evaluateJavaScript:@"document.querySelectorAll('video,audio').forEach(e=>e.pause())" completionHandler:nil];
+      if (pronto) pronto();
+    }), "v@:@?");
+  // Só o Swift enxerga a origem de uma posição; para o Objective-C ela fica sem resposta (não simulada).
+  Class posicao = objc_getClass("CLLocation");
+  if (posicao) class_addMethod(posicao, sel_registerName("sourceInformation"), imp_implementationWithBlock(^id(id p) { return nil; }), "@@:");
+  CGMutablePathRef vazio = CGPathCreateMutable();
+  Class contorno = object_getClass((__bridge id)vazio);
+  CGPathRelease(vazio);
+  // CGPath pelo nome ("path", "shadowPath"): o motor aceita cor, número e ponto, mas deixava o contorno vazio.
+  __block void (*grava)(id, SEL, id, NSString *); grava = (void (*)(id, SEL, id, NSString *))troca(CALayer.class, @selector(setValue:forKey:), ^(CALayer *l, id v, NSString *k) {
+    BOOL forma = [k isEqualToString:@"path"] && [l isKindOfClass:CAShapeLayer.class];
+    if (!forma && ![k isEqualToString:@"shadowPath"]) return grava(l, @selector(setValue:forKey:), v, k);
+    CGPathRef c = v && object_getClass(v) == contorno ? (__bridge CGPathRef)v : NULL;
+    if (forma) ((CAShapeLayer *)l).path = c; else l.shadowPath = c;
+  });
+  __block id (*pega)(id, SEL, NSString *); pega = (id (*)(id, SEL, NSString *))troca(CALayer.class, @selector(valueForKey:), ^id(CALayer *l, NSString *k) {
+    if ([k isEqualToString:@"path"] && [l isKindOfClass:CAShapeLayer.class]) return (__bridge id)((CAShapeLayer *)l).path;
+    return [k isEqualToString:@"shadowPath"] ? (__bridge id)l.shadowPath : pega(l, @selector(valueForKey:), k);
+  });
+  ligaCampos();
+  ligaSaida();
+  // Um ajuste do tocador de vídeo que só o iPhone conhece (usado pela expo-video): sem efeito aqui, em vez de derrubar o app.
+  Class tocador = objc_getClass("AVPlayerViewController") ?: objc_getClass("_TtC5AVKit22AVPlayerViewController");
+  if (tocador) class_addMethod(tocador, @selector(setValue:forUndefinedKey:), imp_implementationWithBlock(^(id t, id v, NSString *k) {}), "v@:@@");
+  __block id (*foto)(id, SEL); foto = (id (*)(id, SEL))troca(CALayer.class, @selector(presentationLayer), ^id(CALayer *l) { return momento(l, foto(l, @selector(presentationLayer))); });
+  __block id (*modelo)(id, SEL); modelo = (id (*)(id, SEL))troca(CALayer.class, @selector(modelLayer), ^id(CALayer *l) { return objc_getAssociatedObject(l, sel_registerName("nomacModelo")) ?: modelo(l, @selector(modelLayer)); });
+  __block void (*comeca)(id, SEL); comeca = (void (*)(id, SEL))troca(NSOperation.class, @selector(start), ^(NSOperation *op) { naFila(op, ^{ comeca(op, @selector(start)); }); });
+}
+@end

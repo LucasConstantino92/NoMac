@@ -1,0 +1,77 @@
+{
+  "name": "nomac",
+  "version": "0.14.2",
+  "private": true,
+  "license": "GPL-3.0-only",
+  "description": "Create iPhone apps on Windows",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test",
+    "installer": "electron-builder --win nsis --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "dependencies": {
+    "monaco-editor": "^0.58.0",
+    "qrcode-generator": "^1.5.2"
+  },
+  "main": "main.js",
+  "author": "NoMac",
+  "build": {
+    "appId": "br.nomac.app",
+    "productName": "NoMac",
+    "asar": false,
+    "npmRebuild": false,
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "server.js",
+      "core/**",
+      "ui/**",
+      "engine/**",
+      "examples/**",
+      "templates/**",
+      "terminal/**",
+      "icon.ico",
+      "LICENSE",
+      "!**/__pycache__/**",
+      "!examples/*/build/**",
+      "!node_modules/monaco-editor/{dev,esm,min-maps}/**",
+      "!node_modules/monaco-editor/**/*.map"
+    ],
+    "electronLanguages": [
+      "pt-BR",
+      "en-US",
+      "es",
+      "es-419"
+    ],
+    "win": {
+      "icon": "icon.ico",
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": false,
+      "include": "installer/nomac.nsh",
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "NoMac",
+      "deleteAppDataOnUninstall": false,
+      "installerLanguages": [
+        "pt_BR",
+        "en_US",
+        "es_ES"
+      ],
+      "multiLanguageInstaller": true,
+      "artifactName": "NoMac-${version}-setup.${ext}"
+    }
+  }
+}

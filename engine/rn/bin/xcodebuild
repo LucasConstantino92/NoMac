@@ -1,0 +1,47 @@
+#!/bin/bash
+# Substituto do xcodebuild para o unico uso que a Expo faz dele no build: compilar o pacote ExpoModulesJSI.
+set -eo pipefail
+. "$(dirname "$(readlink -f "$0")")/../envb.sh"   # o script da Expo limpa o ambiente
+if [ "$1" = -version ]; then printf 'Xcode 26.4\nBuild version 17E100\n'; exit; fi
+scheme=; sdk=; dd=; conf=Release; sym=
+while [ $# -gt 0 ]; do case "$1" in
+  -scheme) scheme=$2; shift;; -sdk) sdk=$2; shift;; -derivedDataPath) dd=$2; shift;; -configuration) conf=$2; shift;;
+  SYMROOT=*) sym=${1#SYMROOT=};; esac; shift; done
+[ "$scheme" = ExpoModulesJSI ] && [ "$sdk" = iphonesimulator ] || { echo "xcodebuild: nao sei compilar $scheme para $sdk" >&2; exit 1; }
+root=${EXPO_CUSTOM_BUILD_ROOT:-$PWD}; N=$scheme; P=$PODS_ROOT/Headers/Public; RC=$RN_ROOT/ReactCommon
+prod=$sym/$conf-$sdk; maps=$dd/Build/Intermediates.noindex/GeneratedModuleMaps-$sdk; o=$dd/obj
+fw=$prod/PackageFrameworks/$N.framework; mod=$prod/$N.swiftmodule; rm -rf "$o"; mkdir -p "$fw" "$mod" "$maps" "$o"
+inc=(); for d in "$P" "$P"/{React-jsi,hermes-engine,React-runtimescheduler,React-rendererconsistency,React-performancetimeline,React-timing,React-debug,React-callinvoker,React-runtimeexecutor,ReactNativeDependencies} "$RC" "$RC"/{jsi,runtimeexecutor,callinvoker}; do [ -d "$d" ] && inc+=("-I$d"); done
+# copia com ajustes para o SDK do isim: nele CGFloat e Double sao o mesmo tipo e falta CLOCK_UPTIME_RAW
+src=$o/src; cp -r Sources/$N "$src"
+python3 - "$src" <<'PY'
+import sys,re,pathlib
+for p in pathlib.Path(sys.argv[1]).rglob('*.swift'):
+    t=p.read_text(); n=re.sub(r'(?ms)^(@[^\n]*\n)*[^\n/]*extension CGFloat\b[^\n]*\{\}\n|^(@[^\n]*\n)*[^\n/]*extension CGFloat\b[^\n]*\{\n.*?^\}\n','',t)
+    n=re.sub(r'(extension expo\.CppError: Error \{\n  )public var',r'\1internal var',n)
+    # o Swift 6.2 recusa capturar este ponteiro; vai como numero
+    n=n.replace('try encode(JavaScriptValue.Slot(slot), runtime)','try encode(JavaScriptValue.Slot(UnsafeMutablePointer<facebook.jsi.Value>(bitPattern: slotAddress)!), runtime)')
+    n=n.replace('nonisolated(unsafe) let slot = buffer.baseAddress!\n    expo.emplaceUndefined(slot)','let slot = buffer.baseAddress!\n    let slotAddress = UInt(bitPattern: slot)\n    expo.emplaceUndefined(slot)')
+    n=n.replace('  @_spi(Internal)\n','')
+    n=n.replace('CLOCK_UPTIME_RAW','clockid_t(rawValue: 8)')
+    if n!=t: p.write_text(n)
+PY
+cxx=$PWD/Sources/$N-Cxx
+# mapa do alvo C++: o SwiftPM gera um quando o pacote nao traz
+mm=$cxx/include/module.modulemap
+if [ ! -f "$mm" ]; then mm=$o/cxx/module.modulemap; mkdir -p "$o/cxx"; printf 'module ExpoModulesJSI_Cxx {\n  umbrella "%s"\n  export *\n}\n' "$cxx/include" > "$mm"; fi
+for f in "$cxx"/*.cpp; do isim cc -std=c++20 -O2 -c "$f" -o "$o/$(basename "$f").o" -I"$cxx/include" -I"$cxx/include/Public" "${inc[@]}"; done
+xcc=(); for i in "${inc[@]}" "-I$cxx/include" "-I$cxx/include/Public" -std=c++20 "-fmodule-map-file=$mm" "-fmodule-map-file=$root/.generated/module.modulemap" -iapinotes-modules "$PWD/APINotes"; do xcc+=(-Xcc "$i"); done
+t=x86_64-apple-ios-simulator
+isim swiftc -module-name $N -swift-version 6 -O -wmo -parse-as-library -cxx-interoperability-mode=default \
+  -enable-upcoming-feature NonisolatedNonsendingByDefault -enable-upcoming-feature InferIsolatedConformances \
+  -enable-library-evolution -no-verify-emitted-module-interface -Xfrontend -clang-header-expose-decls=has-expose-attr "${xcc[@]}" \
+  -emit-module -emit-module-path "$mod/$t.swiftmodule" -emit-module-interface-path "$mod/$t.swiftinterface" -emit-objc-header-path "$maps/$N-Swift.h" \
+  -c -o "$o/$N.o" $(find "$src" -name '*.swift' | sort)
+isim cc -dynamiclib "$o"/*.o -o "$fw/$N" -lc++ -install_name "@rpath/$N.framework/$N" -Wl,-undefined,dynamic_lookup '-Wl,-unexported_symbol,*4expo8CppError8_currentE*'   # o motor nao aceita variavel por thread exportada
+cat > "$fw/Info.plist" <<P
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>expo.modules.jsi</string><key>CFBundleName</key><string>$N</string><key>CFBundleExecutable</key><string>$N</string><key>CFBundlePackageType</key><string>FMWK</string><key>CFBundleVersion</key><string>1</string><key>CFBundleShortVersionString</key><string>1.0</string><key>MinimumOSVersion</key><string>16.4</string></dict></plist>
+P
+# quem importa usa a interface textual (o script da Expo tira dela o que e C++), como com o Xcode
+rm -f "$mod/$t.swiftmodule"

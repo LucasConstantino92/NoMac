@@ -1,0 +1,150 @@
+<div align="center">
+
+<img src="images/icon.png" width="128" alt="NoMac icon">
+
+# NoMac
+
+**Create, build and test iPhone apps on Windows, without a Mac.**
+
+[![Download for Windows](https://img.shields.io/badge/Download-Windows_11-0078D4?style=for-the-badge)](https://github.com/lucaslessapacheco/NoMac/releases/latest/download/NoMac-0.14.2-setup.exe)
+[![Downloads](https://img.shields.io/github/downloads/lucaslessapacheco/NoMac/total?style=for-the-badge&label=Downloads&color=8957e5)](https://github.com/lucaslessapacheco/NoMac/releases)
+[![Version 0.14.2](https://img.shields.io/badge/Version-0.14.2-2ea44f?style=for-the-badge)](#download)
+[![License GPL 3.0](https://img.shields.io/badge/License-GPL_3.0-blue?style=for-the-badge)](LICENSE)
+[![Sponsor](https://img.shields.io/badge/Sponsor-%E2%9D%A4-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/lucaslessapacheco)
+
+NoMac opens **Xcode (Swift)**, **Flutter**, **Expo** and **React Native** projects, builds them, shows the app on a simulated iPhone and points out errors in the editor.
+
+![NoMac with a Flutter app, the assistant and the simulated iPhone](images/nomac-en.png)
+
+</div>
+
+## What it does
+
+- **New app** in Swift, Expo, React Native or Flutter, already organized: simple, MVVM or layered. NoMac checks what is missing on the computer first and installs it.
+- **Code intelligence** for Swift, Dart, TypeScript and JavaScript: completion, errors as you type, quick fixes, go to definition, find usages and rename across the project.
+- **Project search and files**: search and replace in every file, open a file by name (`Ctrl+P`), and create, rename, move or delete files. Imports and the Xcode project follow the change, and deleted files go to the Recycle Bin.
+- **Simulated iPhone** next to the code, with live touch, typing, rotation and dark mode. It also runs on its own, with no project.
+- **Docked or floating iPhone**: keep it next to the code, or detach it and only the phone stays on the desktop, with no window around it. It can stay on top and be resized.
+- **Debugger**: click next to a line number and the app stops there, in Swift, Flutter, Expo and React Native. See the variables, go line by line and set conditions. If the app quits by itself, the **Crashes** tab shows why and on which line.
+- **SwiftUI preview**: the `#Preview` screens of the open file update as you type.
+- **Performance**: memory, CPU and every freeze while you use the app, with the function and the line that caused it.
+- **Simulate** notifications, links, location (standing still, walking or driving), Face ID, low memory and shake.
+- **App settings on screen**: name, icon, version, permissions and libraries, without editing project files by hand.
+- **Git**: see what changed, save versions, use branches, and push to or pull from GitHub. AI can write the message.
+- **Works from your own terminal and editor**: `nomac run`, in the project folder, opens any app on the iPhone. With Expo you can also run `npx expo start` in VS Code or any terminal and press `i`. The iPhone opens with your app, as on a Mac, using your Metro: reload and logs stay in your terminal. NoMac does not need to be open.
+- **Live editing** for Flutter and Expo: save the file and the app updates.
+- **Your real iPhone**, for Expo projects: scan a code and the app opens in Expo Go over Wi-Fi, with no cable.
+- **App Store check**: the Publish tab reads the project in moments and lists what Apple would reject, what to review and what only you can do, each with its rule. Claude or Codex can fix the items, with Undo.
+- **Claude and Codex** inside the app, using your own account. Sign in with your browser (Google, email or company account) or with the terminal. The gear next to them sets the model, the effort and the account, from what your account offers. They can change the open project, with Undo. Past conversations stay in the history of each project.
+- **Themes**: Dark, Dracula and eight more, or one created by AI from your description.
+- **File icons**: Material by default, Catppuccin, VSCode Icons and four sets of our own.
+- **One-click setup**: NoMac downloads everything it needs.
+- **English, Portuguese and Spanish**, in the interface and on the simulated iPhone.
+
+![Choosing a theme and the file icons](images/themes.png)
+
+## Download
+
+**[NoMac 0.14.2 for Windows](https://github.com/lucaslessapacheco/NoMac/releases/latest/download/NoMac-0.14.2-setup.exe)** (116 MB)
+
+It is not code-signed yet, so Windows may show a warning. The app downloads everything else.
+
+1. Install and open NoMac.
+2. Click **Install everything**. If the computer has no WSL, Windows asks for permission and needs one restart; NoMac continues afterwards.
+3. Create or open an app and click **Run**.
+
+You need Windows 11, 8 GB of memory and 20 GB of free disk space. NoMac creates its own Linux system, separate from any other you have, with no user name or password to choose. Uninstalling NoMac offers to remove it.
+
+## Your real iPhone
+
+1. Install **Expo Go** from the App Store and put the iPhone on the same Wi-Fi as the computer.
+2. In NoMac, open an Expo project and click **Run**.
+3. Click **Open on my iPhone** and scan the code with the camera.
+
+Only the iPhone that scans the code can connect, and access ends when the app stops. If Windows asks, allow NoMac on the network. Some company networks block the connection between devices.
+
+## From the terminal
+
+1. Install NoMac and finish the setup once.
+2. Open a new terminal (or reopen VS Code) in your Expo project and run `npx expo start`.
+3. Press `i`. The first time builds the native part and takes a few minutes; after that it takes seconds. `Shift+i` chooses the device.
+
+The installer adds one folder to your user `Path` for this. The checkbox under **In the terminal**, on the start screen, turns it off, and uninstalling removes it. Expo does not list `i` in its menu on Windows, but the key works. `npx expo run:ios` is not supported yet.
+
+For any project (Expo, React Native, Flutter or Swift), go to its folder and use:
+
+| Command | What it does |
+| --- | --- |
+| `nomac run` | Builds and opens the app on the iPhone. If your Metro is already running, it uses it. `r` runs again, `q` quits |
+| `nomac devices` | Lists the iPhones |
+| `nomac stop` | Closes the iPhone |
+
+The React Native command `run-ios` needs a Mac. In its place, put `"ios": "nomac run"` in the `scripts` of `package.json` and `npm run ios` works.
+
+## Run from source
+
+You need Windows 11 and Node 20 or newer. NoMac installs the rest, as above.
+
+```powershell
+npm install
+npm start
+```
+
+The first time, click **Install everything** on the start screen.
+
+To use only the iPhone, with no project, click **Just the iPhone**.
+
+Tests: `npm test`.
+
+## How it works
+
+| Folder | What it does |
+| --- | --- |
+| `main.js`, `server.js` | Window (Electron) and a local server protected by a key |
+| `core/` | Project, build, session, errors, files, Git, debugger, performance, settings, assistant, account and App Store check |
+| `ui/` | Editor (Monaco), panels and the iPhone screen; translations in `ui/strings.js` |
+| `engine/` | What runs on Linux: the device, setup and engine fixes |
+| `engine/screens/` | iPhone home screen, icons, wallpaper and apps |
+| `engine/rn/` | Expo and React Native: setup, build and live editing |
+| `engine/flutter/` | Flutter: setup, build, plugins and live editing (hot reload) |
+| `engine/ide/` | Code intelligence: runs sourcekit-lsp, the Dart server or TypeScript for the open project |
+| `engine/debug/` | The Swift debugger |
+| `terminal/` | `nomac run`, and the Apple commands Expo looks for (`xcrun`, `open`…), answered by NoMac |
+| `templates/` | The new-app templates, one file per technology and architecture |
+| `installer/` | Installer settings; the installer itself is in Releases |
+| `examples/` | A Swift app, a Flutter app and an Expo app to try |
+
+Flutter, Expo and React Native projects are built in a **copy** inside Linux. The original folder only receives what you, or the assistant at your request, change in NoMac.
+
+## Status
+
+- Working: Swift apps, new Expo apps and new React Native 0.88 apps, with touch, typing and live editing (live editing is verified on Expo; on plain React Native it sometimes disconnects).
+- Flutter: Flutter 3.50 apps run with touch, typing, plugins and hot reload. A plugin that needs a library the engine does not have is left out, with a warning; the rest of the app still opens.
+- Assistant: Claude and Codex answer inside NoMac and change the files of the open project, with Undo. It uses the official programs (`claude` and `codex`) and the account you already have with them. The official program does the sign-in and keeps the credentials: NoMac never sees your password. It is the same account VS Code and the terminal use, so signing out in NoMac signs out there too.
+- The App Store check is static: it does not build the app, and Apple's review can still find other things. Apple only accepts builds made with Xcode on a Mac, so NoMac does not produce the final upload. Expo projects can do it from Windows with EAS.
+- Swift packages: 23 tested and working, among them Alamofire, Kingfisher, SDWebImage, Lottie, SnapKit, RxSwift, Nuke, KeychainAccess, MarkdownUI, PopupView, SwiftyJSON and swift-collections. Not working yet: ComposableArchitecture.
+- Debugging Swift evaluates variables, fields and comparisons, not any expression.
+- Performance is measured on your computer, so compare before and after a change instead of reading the numbers as an iPhone's.
+- Native libraries in Expo and React Native: checked on screen are Reanimated, Gesture Handler, React Navigation, SVG, Lottie, WebView, AsyncStorage, SQLite, SecureStore, Clipboard, NetInfo, expo-image, gradient, blur, slider, date picker, picker, camera, video, pager view and FlashList. Haptics, biometrics, notification and location permissions also answer. A few others compile but were not tried one by one. Not working yet: react-native-maps.
+- The simulated camera shows a sample picture. To use your own, save a `camera.jpg` or `camera.mp4` in `~/.local/share/nomac` inside the Linux part. Camera, video and sound use ffmpeg, which NoMac downloads the first time an app needs it.
+- Web pages (WebView) use WebKit for Linux, not Apple's Safari. NoMac downloads it the first time an app needs it. Taps reach the page as script events, so a page that checks for real touches can behave differently.
+- Touch is live: the screen follows your finger while you drag, including the swipe up to go home and the app switcher. Measured on one PC, scrolling draws about 40 to 50 frames per second in Swift and Expo apps, about 8 in Flutter apps and about 11 on the home screen. Pinch with two fingers is not available from the mouse yet.
+- Installer: `npm run installer` creates the Windows installer. It is not code-signed yet, so Windows may show a warning.
+- Real iPhone: Expo projects open over Wi-Fi with Expo Go. The connection was checked on the computer side; it has not been confirmed on a physical iPhone yet.
+- Missing: installing Swift, Flutter and React Native apps on a real iPhone, publishing to the App Store, and the mode that runs real iOS.
+
+The simulated iPhone is a recreation of iOS, not Apple's iOS. Test on a real iPhone before publishing an app. NoMac is not affiliated with Apple.
+
+## Credits
+
+Interface fonts: Inter and JetBrains Mono (SIL OFL 1.1, in `ui/fonts`).
+
+File icons: [Material Icon Theme](https://github.com/material-extensions/vscode-material-icon-theme), [Catppuccin](https://github.com/catppuccin/vscode-icons) and [vscode-icons](https://github.com/vscode-icons/vscode-icons), MIT license, in `ui/icons`. The other sets are NoMac's own.
+
+Simulation engine: [isim](https://github.com/kolabs-dev/isim), Apache 2.0, downloaded during setup. The home screen in `engine/screens/SpringBoard` is based on its code, with our changes; the license and credits are in the same folder. The web page helper in `engine/isim-webkit.c` is its code, unchanged, with the license next to it. The apps, icons and wallpaper are NoMac's own. Editor: Monaco, MIT license.
+
+## License
+
+Copyright (C) 2026 [lucaslessapacheco](https://github.com/lucaslessapacheco). NoMac is free software under the [GNU General Public License, version 3](LICENSE): you can use, change and share it, and if you distribute a modified version you must share its code under the same license. It comes with no warranty.
+
+**The apps you create are yours.** The project templates in `modelos` and the samples in `exemplos` can be used in your own apps under any terms, with no obligation to NoMac. The parts listed in Credits keep their own licenses.

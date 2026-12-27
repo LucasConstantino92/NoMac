@@ -1,0 +1,116 @@
+.data
+.p2align 4
+.globl "_$s7SwiftUI11_BlurEffectVAA12ViewModifierAAWP"
+"_$s7SwiftUI11_BlurEffectVAA12ViewModifierAAWP": .zero 64
+.globl "_$s7SwiftUI11_BlurEffectVMn"
+"_$s7SwiftUI11_BlurEffectVMn": .zero 64
+.globl "_$s7SwiftUI13_ShadowEffectVAA12ViewModifierAAWP"
+"_$s7SwiftUI13_ShadowEffectVAA12ViewModifierAAWP": .zero 64
+.globl "_$s7SwiftUI13_ShadowEffectVMn"
+"_$s7SwiftUI13_ShadowEffectVMn": .zero 64
+.globl "_$s7SwiftUI15_ContrastEffectVAA12ViewModifierAAWP"
+"_$s7SwiftUI15_ContrastEffectVAA12ViewModifierAAWP": .zero 64
+.globl "_$s7SwiftUI15_ContrastEffectVMn"
+"_$s7SwiftUI15_ContrastEffectVMn": .zero 64
+.globl "_$s7SwiftUI15_HiddenModifierVAA04ViewD0AAMc"
+"_$s7SwiftUI15_HiddenModifierVAA04ViewD0AAMc": .zero 64
+.globl "_$s7SwiftUI15_HiddenModifierVN"
+"_$s7SwiftUI15_HiddenModifierVN": .zero 64
+.globl "_$s7SwiftUI16_FixedSizeLayoutVAA12ViewModifierAAWP"
+"_$s7SwiftUI16_FixedSizeLayoutVAA12ViewModifierAAWP": .zero 64
+.globl "_$s7SwiftUI16_FixedSizeLayoutVN"
+"_$s7SwiftUI16_FixedSizeLayoutVN": .zero 64
+.globl "_$s7SwiftUI16_GrayscaleEffectVAA12ViewModifierAAWP"
+"_$s7SwiftUI16_GrayscaleEffectVAA12ViewModifierAAWP": .zero 64
+.globl "_$s7SwiftUI16_GrayscaleEffectVMn"
+"_$s7SwiftUI16_GrayscaleEffectVMn": .zero 64
+.globl "_$s7SwiftUI16_OverlayModifierVMa"
+"_$s7SwiftUI16_OverlayModifierVMa": .zero 64
+.globl "_$s7SwiftUI16_OverlayModifierVyxGAA04ViewD0AAMc"
+"_$s7SwiftUI16_OverlayModifierVyxGAA04ViewD0AAMc": .zero 64
+.globl "_$s7SwiftUI17_SaturationEffectVAA12ViewModifierAAWP"
+"_$s7SwiftUI17_SaturationEffectVAA12ViewModifierAAWP": .zero 64
+.globl "_$s7SwiftUI17_SaturationEffectVMn"
+"_$s7SwiftUI17_SaturationEffectVMn": .zero 64
+.globl "_$s7SwiftUI18_HueRotationEffectVAA12ViewModifierAAWP"
+"_$s7SwiftUI18_HueRotationEffectVAA12ViewModifierAAWP": .zero 64
+.globl "_$s7SwiftUI18_HueRotationEffectVMn"
+"_$s7SwiftUI18_HueRotationEffectVMn": .zero 64
+.globl "_$s7SwiftUI19UIHostingControllerC15safeAreaRegionsAA04SafefG0Vvg"
+"_$s7SwiftUI19UIHostingControllerC15safeAreaRegionsAA04SafefG0Vvg": .zero 64
+.globl "_$s7SwiftUI19UIHostingControllerC15safeAreaRegionsAA04SafefG0Vvs"
+"_$s7SwiftUI19UIHostingControllerC15safeAreaRegionsAA04SafefG0Vvs": .zero 64
+.globl "_$s7SwiftUI19UIHostingControllerC5coder8rootViewACyxGSgSo7NSCoderC_xtcfCTq"
+"_$s7SwiftUI19UIHostingControllerC5coder8rootViewACyxGSgSo7NSCoderC_xtcfCTq": .zero 64
+.globl "_$s7SwiftUI19UIHostingControllerC5coder8rootViewACyxGSgSo7NSCoderC_xtcfc"
+"_$s7SwiftUI19UIHostingControllerC5coder8rootViewACyxGSgSo7NSCoderC_xtcfc": .zero 64
+.globl "_$s7SwiftUI19UIViewRepresentableP19_identifiedViewTree2inAA011_IdentifiedfG0O0C4TypeQz_tFTq"
+"_$s7SwiftUI19UIViewRepresentableP19_identifiedViewTree2inAA011_IdentifiedfG0O0C4TypeQz_tFTq": .zero 64
+.globl "_$s7SwiftUI19UIViewRepresentableP21_overrideLayoutTraits_3foryAA01_fG0Vz_0C4TypeQztFTq"
+"_$s7SwiftUI19UIViewRepresentableP21_overrideLayoutTraits_3foryAA01_fG0Vz_0C4TypeQztFTq": .zero 64
+.globl "_$s7SwiftUI19UIViewRepresentableP21_overrideSizeThatFits_2in6uiViewySo6CGSizeVz_AA09_ProposedF0V0C4TypeQztFTq"
+"_$s7SwiftUI19UIViewRepresentableP21_overrideSizeThatFits_2in6uiViewySo6CGSizeVz_AA09_ProposedF0V0C4TypeQztFTq": .zero 64
+.globl "_$s7SwiftUI19UIViewRepresentableP24_modifyBridgedViewInputsyyAA01_gH0VzFZTq"
+"_$s7SwiftUI19UIViewRepresentableP24_modifyBridgedViewInputsyyAA01_gH0VzFZTq": .zero 64
+.globl "_$s7SwiftUI19UIViewRepresentablePAAE13_makeViewList4view6inputsAA01_fG7OutputsVAA11_GraphValueVyxG_AA01_fG6InputsVtFZ"
+"_$s7SwiftUI19UIViewRepresentablePAAE13_makeViewList4view6inputsAA01_fG7OutputsVAA11_GraphValueVyxG_AA01_fG6InputsVtFZ": .zero 64
+.globl "_$s7SwiftUI19UIViewRepresentablePAAE19_identifiedViewTree2inAA011_IdentifiedfG0O0C4TypeQz_tF"
+"_$s7SwiftUI19UIViewRepresentablePAAE19_identifiedViewTree2inAA011_IdentifiedfG0O0C4TypeQz_tF": .zero 64
+.globl "_$s7SwiftUI19UIViewRepresentablePAAE21_overrideLayoutTraits_3foryAA01_fG0Vz_0C4TypeQztF"
+"_$s7SwiftUI19UIViewRepresentablePAAE21_overrideLayoutTraits_3foryAA01_fG0Vz_0C4TypeQztF": .zero 64
+.globl "_$s7SwiftUI19UIViewRepresentablePAAE21_overrideSizeThatFits_2in6uiViewySo6CGSizeVz_AA09_ProposedF0V0C4TypeQztF"
+"_$s7SwiftUI19UIViewRepresentablePAAE21_overrideSizeThatFits_2in6uiViewySo6CGSizeVz_AA09_ProposedF0V0C4TypeQztF": .zero 64
+.globl "_$s7SwiftUI19UIViewRepresentablePAAE24_modifyBridgedViewInputsyyAA01_gH0VzFZ"
+"_$s7SwiftUI19UIViewRepresentablePAAE24_modifyBridgedViewInputsyyAA01_gH0VzFZ": .zero 64
+.globl "_$s7SwiftUI19UIViewRepresentablePAAE9_makeView4view6inputsAA01_F7OutputsVAA11_GraphValueVyxG_AA01_F6InputsVtFZ"
+"_$s7SwiftUI19UIViewRepresentablePAAE9_makeView4view6inputsAA01_F7OutputsVAA11_GraphValueVyxG_AA01_F6InputsVtFZ": .zero 64
+.globl "_$s7SwiftUI19_ConditionalContentV7StorageOMa"
+"_$s7SwiftUI19_ConditionalContentV7StorageOMa": .zero 64
+.globl "_$s7SwiftUI19_ConditionalContentVA2A4ViewRzAaDR_rlE7storageACyxq_GAC7StorageOyxq__G_tcfC"
+"_$s7SwiftUI19_ConditionalContentVA2A4ViewRzAaDR_rlE7storageACyxq_GAC7StorageOyxq__G_tcfC": .zero 64
+.globl "_$s7SwiftUI19_ConditionalContentVyxq_GAA4ViewA2aERzAaER_rlMc"
+"_$s7SwiftUI19_ConditionalContentVyxq_GAA4ViewA2aERzAaER_rlMc": .zero 64
+.globl "_$s7SwiftUI23_GeometryActionModifierV5value6actionACyxGxAA0C5ProxyVc_yxctcfC"
+"_$s7SwiftUI23_GeometryActionModifierV5value6actionACyxGxAA0C5ProxyVc_yxctcfC": .zero 64
+.globl "_$s7SwiftUI23_GeometryActionModifierVMa"
+"_$s7SwiftUI23_GeometryActionModifierVMa": .zero 64
+.globl "_$s7SwiftUI23_GeometryActionModifierVMn"
+"_$s7SwiftUI23_GeometryActionModifierVMn": .zero 64
+.globl "_$s7SwiftUI23_GeometryActionModifierVyxGAA04ViewE0AAMc"
+"_$s7SwiftUI23_GeometryActionModifierVyxGAA04ViewE0AAMc": .zero 64
+.globl "_$s7SwiftUI25_AppearanceActionModifierVAA04ViewE0AAWP"
+"_$s7SwiftUI25_AppearanceActionModifierVAA04ViewE0AAWP": .zero 64
+.globl "_$s7SwiftUI25_AppearanceActionModifierVMn"
+"_$s7SwiftUI25_AppearanceActionModifierVMn": .zero 64
+.globl "_$s7SwiftUI25_AppearanceActionModifierVN"
+"_$s7SwiftUI25_AppearanceActionModifierVN": .zero 64
+.globl "_$s7SwiftUI30_EnvironmentKeyWritingModifierVMn"
+"_$s7SwiftUI30_EnvironmentKeyWritingModifierVMn": .zero 64
+.globl "_$s7SwiftUI30_EnvironmentKeyWritingModifierVyxGAA04ViewF0AAMc"
+"_$s7SwiftUI30_EnvironmentKeyWritingModifierVyxGAA04ViewF0AAMc": .zero 64
+.globl "_$s7SwiftUI4ViewP05_makeC04view6inputsAA01_C7OutputsVAA11_GraphValueVyxG_AA01_C6InputsVtFZTq"
+"_$s7SwiftUI4ViewP05_makeC04view6inputsAA01_C7OutputsVAA11_GraphValueVyxG_AA01_C6InputsVtFZTq": .zero 64
+.globl "_$s7SwiftUI4ViewP05_makeC4List4view6inputsAA01_cE7OutputsVAA11_GraphValueVyxG_AA01_cE6InputsVtFZTq"
+"_$s7SwiftUI4ViewP05_makeC4List4view6inputsAA01_cE7OutputsVAA11_GraphValueVyxG_AA01_cE6InputsVtFZTq": .zero 64
+.globl "_$s7SwiftUI4ViewP14_viewListCount6inputsSiSgAA01_ceF6InputsV_tFZTq"
+"_$s7SwiftUI4ViewP14_viewListCount6inputsSiSgAA01_ceF6InputsV_tFZTq": .zero 64
+.globl "_$s7SwiftUI4ViewPAAE05_makeC04view6inputsAA01_C7OutputsVAA11_GraphValueVyxG_AA01_C6InputsVtFZ"
+"_$s7SwiftUI4ViewPAAE05_makeC04view6inputsAA01_C7OutputsVAA11_GraphValueVyxG_AA01_C6InputsVtFZ": .zero 64
+.globl "_$s7SwiftUI4ViewPAAE05_makeC4List4view6inputsAA01_cE7OutputsVAA11_GraphValueVyxG_AA01_cE6InputsVtFZ"
+"_$s7SwiftUI4ViewPAAE05_makeC4List4view6inputsAA01_cE7OutputsVAA11_GraphValueVyxG_AA01_cE6InputsVtFZ": .zero 64
+.globl "_$s7SwiftUI4ViewPAAE14_viewListCount6inputsSiSgAA01_ceF6InputsV_tFZ"
+"_$s7SwiftUI4ViewPAAE14_viewListCount6inputsSiSgAA01_ceF6InputsV_tFZ": .zero 64
+.globl "_$s7SwiftUI4ViewPAAE4blur6radius6opaqueQr12CoreGraphics7CGFloatV_SbtF"
+"_$s7SwiftUI4ViewPAAE4blur6radius6opaqueQr12CoreGraphics7CGFloatV_SbtF": .zero 64
+.globl "_$s7SwiftUI4ViewPAAE6shadow5color6radius1x1yQrAA5ColorV_12CoreGraphics7CGFloatVA2MtF"
+"_$s7SwiftUI4ViewPAAE6shadow5color6radius1x1yQrAA5ColorV_12CoreGraphics7CGFloatVA2MtF": .zero 64
+.globl "_$s7SwiftUI4ViewPAAE8modifieryAA15ModifiedContentVyxqd__Gqd__lF"
+"_$s7SwiftUI4ViewPAAE8modifieryAA15ModifiedContentVyxqd__Gqd__lF": .zero 64
+.globl "_$s7SwiftUI5GroupVA2A4ViewRzlE7contentACyxGxyXE_tcfC"
+"_$s7SwiftUI5GroupVA2A4ViewRzlE7contentACyxGxyXE_tcfC": .zero 64
+.globl "_$s7SwiftUI5GroupVyxGAA4ViewA2aERzlMc"
+"_$s7SwiftUI5GroupVyxGAA4ViewA2aERzlMc": .zero 64
+.globl "_$s7SwiftUI9UnitPointV1x1yAC12CoreGraphics7CGFloatV_AHtcfC"
+"_$s7SwiftUI9UnitPointV1x1yAC12CoreGraphics7CGFloatV_AHtcfC": .zero 64
+.globl "_$sSo7UIColorC7SwiftUIEyAbC5ColorVcfC"
+"_$sSo7UIColorC7SwiftUIEyAbC5ColorVcfC": .zero 64

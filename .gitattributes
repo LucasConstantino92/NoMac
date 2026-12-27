@@ -1,0 +1,8 @@
+* text=auto
+# Estes arquivos rodam no Linux: precisam manter o fim de linha do Linux ao baixar no Windows.
+engine/** text eol=lf
+examples/** text eol=lf
+*.png binary
+templates/** text eol=lf
+engine/fonts/*.ttf binary
+*.jpg binary
