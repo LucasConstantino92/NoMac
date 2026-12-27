@@ -16,7 +16,7 @@ O=$(cd "$O" && pwd); W=$NF/projetos/$(basename "$O" | tr -c 'A-Za-z0-9\n' - )-$(
 FORA=(--exclude=/.git --exclude=/.nomac --exclude=/.dart_tool --exclude=/.flutter-plugins --exclude=/.flutter-plugins-dependencies --exclude=/build --exclude=/saida --exclude=/android --exclude=/web --exclude=/windows --exclude=/macos --exclude=/linux
   --exclude=/ios/Pods --exclude=/ios/.symlinks --exclude=/ios/build --exclude=/ios/Flutter/ephemeral --exclude='*.p8' --exclude='*.p12' --exclude='*.key' --exclude='*.jks' --exclude='*.keystore' --exclude=key.properties --exclude='*.pem' --exclude='*.mobileprovision')
 copia() { rsync -a --delete "${FORA[@]}" "$@" "$O/" "$W/"; }
-soma() { (cd "$O" && for f in pubspec.yaml pubspec.lock ios; do [ -e "$f" ] && find "$f" -type f -not -path 'ios/Pods/*' -not -path 'ios/build/*' -not -path 'ios/.symlinks/*' -not -path 'ios/Flutter/ephemeral/*' -print0 | sort -z | xargs -0 -r sha256sum; done; cat "$PRONTO/.marca" "$AQUI"/{flutter.sh,prepare.py}) | sha256sum | cut -c1-24; }
+soma() { (cd "$O" && for f in pubspec.yaml pubspec.lock ios; do [ -e "$f" ] && find "$f" -type f -not -path 'ios/Pods/*' -not -path 'ios/build/*' -not -path 'ios/.symlinks/*' -not -path 'ios/Flutter/ephemeral/*' -print0 | sort -z | xargs -0 -r sha256sum; done; cat "$PRONTO/.marca" "$AQUI"/{flutter.sh,prepare.py,maps.py,maps/google_maps.dart,maps/GoogleMapsPlugin.m}) | sha256sum | cut -c1-24; }
 mapa() { sed -uE "s/\x1b\[[0-9;]*[A-Za-z]//g; s#^(\.\./)*((lib|test|bin)/[^ :]+\.dart):([0-9]+):([0-9]+): Error: #$O/\2:\4:\5: error: #; s#$W/#$O/#g; s#^($O/[^:]+:[0-9]+:[0-9]+): Error: #\1: error: #"; }
 
 prepara_ambiente() {
@@ -91,6 +91,7 @@ rodar() {
     echo "Instalando as dependências do projeto..."
     [ -d ios/Runner.xcodeproj ] || "$FL" create --platforms ios --project-name "$(sed -nE 's/^name: *([a-z0-9_]+).*/\1/p' pubspec.yaml | head -1)" . > "$M/create.log" 2>&1 || { tail -8 "$M/create.log"; falha "O Flutter não conseguiu gerar a parte iOS."; }
     "$FL" pub get > "$M/deps.log" 2>&1 || { tail -15 "$M/deps.log"; falha "Não foi possível instalar as dependências."; }
+    python3 -I "$AQUI/maps.py" "$W" > "$M/mapas.log" 2>&1 || { tail -3 "$M/mapas.log"; falha "Não foi possível preparar o mapa."; }
     echo "Compilando o app..."; (pacote) & local D=$!
     [ ! -f "$NF/apoio/lib/libxml2.so.2" ] || export LD_LIBRARY_PATH=$NF/apoio/lib
     for _ in 1 2 3 4 5 6 7 8; do
