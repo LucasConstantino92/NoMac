@@ -11,6 +11,7 @@
 #include <unistd.h>
 #include <fcntl.h>
 #include <sys/stat.h>
+#include "draw.h"
 #define F(ret, nome, ...) ret nf_##nome(__VA_ARGS__) __asm__("_" #nome) __attribute__((visibility("default"))); ret nf_##nome(__VA_ARGS__)
 #define TEXTO(nome, v) extern NSString *const nf_##nome __asm__("_" #nome) __attribute__((visibility("default"))); NSString *const nf_##nome = v;
 
@@ -203,7 +204,74 @@ static NSRange (*nf_rc)(id, SEL, NSUInteger);
 static NSRange nf_letra(NSString *t, SEL s, NSUInteger i) { NSUInteger n = t.length; return i >= n ? NSMakeRange(n, 0) : nf_rc(t, s, i); }      // no iOS, perguntar pelo fim do texto não é erro
 static NSString *(*nf_nt)(id, SEL);
 static NSString *nf_thread(id t, SEL s) { return nf_nt(t, s) ?: @""; }      // no iOS, linha sem nome responde texto vazio
+// ---- desenho em conjunto (draw.c) ----
+static Class nf_enc; static ptrdiff_t nf_o_pipe, nf_o_depth, nf_o_sten, nf_o_fim; static Ivar nf_i_frag, nf_i_pass;
+int nf_modo(const alvo_desenho *d) {      // o caminho de cada shader do Flutter
+  static struct { const void *f; int m; } visto[64]; static int n; const __isim_mtl_render *f = d->p->fs; if (!f) return GERAL;
+  int m = 0; for (int i = 0; i < n; i++) if (visto[i].f == f) { m = visto[i].m; break; }
+  if (!m) {
+    id pipe = (__bridge id)(void *)((char *)d->p - nf_o_pipe); NSString *nome = [object_getIvar(pipe, nf_i_frag) valueForKey:@"name"];
+    m = ![nome hasPrefix:@"imp_"] ? GERAL_LE : [nome isEqual:@"imp_solid_fill_fragment_main"] ? COR : [nome isEqual:@"imp_glyph_atlas_fragment_main"] ? LETRA : [nome isEqual:@"imp_rrect_blur_fragment_main"] ? SOMBRA : [nome containsString:@"framebuffer"] ? GERAL_LE : GERAL;
+    if (n < 64) { visto[n].f = f; visto[n++].m = m; }
+  }
+  if (m == LETRA) {      // figurinhas coloridas e atlas de outro formato ficam com o shader
+    const __isim_mtl_texture *t = d->fargs.textures[0]; const float *u = d->fargs.buffers[0]; int usa = 0; float alfa = 1; if (d->constant_value && d->p->fs_constants && d->constant_value(d->p->fs_constants, 0, &alfa, 4)) usa = 1; (void)usa;
+    if (!t || !u || !d->fargs.samplers[0] || u[0] == 1 || !((t->format == 1 && alfa == 1) || (t->format == 10 && alfa != 1) || ((t->format == 70 || t->format == 80) && alfa == 1))) return GERAL;
+  }
+  return m == COR && !d->fargs.buffers[0] ? GERAL : m;
+}
+#define NF_ALVO(e, o) ((alvo_cor *)((char *)(__bridge void *)(e) + (o)))
+@interface NFPassada : NSObject { @public alvo_cor de, para; id tex; BOOL le; } @end @implementation NFPassada @end
+static char nf_ps;
+static const __isim_mtl_texture *nf_desc(id t) { return (void *)((char *)(__bridge void *)t + ivar_getOffset(class_getInstanceVariable(object_getClass(t), "_desc"))); }
+static alvo_cor nf_alvo(id t) { const __isim_mtl_texture *d = nf_desc(t); return (alvo_cor){d->levels[0], d->level_bpr[0], d->width, d->height, d->format}; }
+static void (*nf_ft)(id, SEL, id, unsigned long);
+static void nf_textura(id e, SEL s, id t, unsigned long i) { NFPassada *p = objc_getAssociatedObject(e, &nf_ps); if (p && t == p->tex) p->le = YES; nf_ft(e, s, t, i); }
+static id (*nf_ei)(id, SEL, id, id);
+static id nf_enc_init(id e, SEL s, id cb, id desc) {
+  desc = [desc copy]; id cs = [desc valueForKey:@"colorAttachments"], zs = [desc valueForKey:@"depthAttachment"], ss = [desc valueForKey:@"stencilAttachment"];
+  id a = ((id (*)(id, SEL, unsigned long))objc_msgSend)(cs, sel_registerName("objectAtIndexedSubscript:"), 0), de = [a valueForKey:@"texture"], para = [a valueForKey:@"resolveTexture"];
+  // O simulador guarda um valor por ponto mesmo com suavização. Desenhar direto no destino evita copiar a tela inteira,
+  // menos quando a passada lê o próprio destino (vidro e outros efeitos sobre o fundo), o que só se sabe no fim dela.
+  NFPassada *ps = nil; int (^num)(id, NSString *) = ^(id o, NSString *k) { return [[o valueForKey:k] intValue]; };
+  if (de && para && num(a, @"storeAction") == 2 && num(a, @"loadAction") != 1 && !num(a, @"level") && !num(a, @"slice") && !num(a, @"resolveLevel") && !num(a, @"resolveSlice") && num(de, @"pixelFormat") == num(para, @"pixelFormat") && num(de, @"width") == num(para, @"width") && num(de, @"height") == num(para, @"height")) {
+    ps = [NFPassada new]; ps->de = nf_alvo(de); ps->para = nf_alvo(para); ps->tex = para;
+    ((void (*)(id, SEL, id))objc_msgSend)(cb, sel_registerName("addCommand:"), ^{ if (!ps->le) nf_troca(&ps->de, &ps->para); });
+  }
+  BOOL lz = [zs valueForKey:@"texture"] && [[zs valueForKey:@"loadAction"] intValue] == 2, ls = [ss valueForKey:@"texture"] && [[ss valueForKey:@"loadAction"] intValue] == 2, juntos = lz && ls && [zs valueForKey:@"texture"] == [ss valueForKey:@"texture"];
+  float z = [[zs valueForKey:@"clearDepth"] floatValue]; uint8_t st = (uint8_t)[[ss valueForKey:@"clearStencil"] intValue]; int fz = [[[zs valueForKey:@"texture"] valueForKey:@"pixelFormat"] intValue];
+  juntos = juntos && fz == 260; BOOL so_z = lz && !juntos && fz == 252, so_s = ls && !juntos && [[[ss valueForKey:@"texture"] valueForKey:@"pixelFormat"] intValue] == 253;
+  if (juntos || so_z) [zs setValue:@0 forKey:@"loadAction"]; if (juntos || so_s) [ss setValue:@0 forKey:@"loadAction"];
+  e = nf_ei(e, s, cb, desc); if (e && ps) objc_setAssociatedObject(e, &nf_ps, ps, OBJC_ASSOCIATION_RETAIN); if (!e || !(juntos || so_z || so_s)) return e;
+  alvo_cor tz = *NF_ALVO(e, nf_o_depth), ts = *NF_ALVO(e, nf_o_sten);
+  ((void (*)(id, SEL, id))objc_msgSend)(e, sel_registerName("_isim_addCommand:"), ^{
+    uint8_t v[8] = {0}; memcpy(v, &z, 4); if (juntos) { v[4] = st; nf_enche(&tz, v, 8); } if (so_z) nf_enche(&tz, v, 4); if (so_s) nf_enche(&ts, &st, 1);
+  });
+  return e;
+}
+static void (*nf_ee)(id, SEL);
+static void nf_enc_fim(id e, SEL s) {
+  if (!*((char *)(__bridge void *)e + nf_o_fim)) {
+    NFPassada *p = objc_getAssociatedObject(e, &nf_ps); ((void (*)(id, SEL, id))objc_msgSend)(e, sel_registerName("_isim_addCommand:"), ^{ nf_termina(); nf_troca(0, 0); });
+    if (p && !p->le) [((id (*)(id, SEL, unsigned long))objc_msgSend)([object_getIvar(e, nf_i_pass) valueForKey:@"colorAttachments"], sel_registerName("objectAtIndexedSubscript:"), 0) setValue:@1 forKey:@"storeAction"];      // já está no destino
+  }
+  nf_ee(e, s);
+}
+static void nf_desenho(void) {
+  nf_enc = NSClassFromString(@"ISIMMTLRenderCommandEncoder"); Class p = NSClassFromString(@"ISIMMTLRenderPipelineState");
+  Ivar a = class_getInstanceVariable(p, "_p"), z = class_getInstanceVariable(nf_enc, "_depth"), t = class_getInstanceVariable(nf_enc, "_stencil"), f = class_getInstanceVariable(nf_enc, "_ended"); nf_i_frag = class_getInstanceVariable(p, "_fragment"); nf_i_pass = class_getInstanceVariable(nf_enc, "_pass");
+  Method i = class_getInstanceMethod(nf_enc, sel_registerName("initWithCommandBuffer:descriptor:")), q = class_getInstanceMethod(nf_enc, sel_registerName("endEncoding")), x = class_getInstanceMethod(nf_enc, sel_registerName("setFragmentTexture:atIndex:"));
+  if (!x || !nf_i_pass || !a || !z || !t || !f || !nf_i_frag || !i || !q || !class_getInstanceMethod(nf_enc, sel_registerName("_isim_addCommand:"))) return;
+  nf_o_pipe = ivar_getOffset(a); nf_o_depth = ivar_getOffset(z); nf_o_sten = ivar_getOffset(t); nf_o_fim = ivar_getOffset(f);
+  if (!nf_desenho_liga()) { NSLog(@"NoMac: o desenho rápido do Flutter não ligou, fica o do simulador"); return; }
+  nf_ei = (void *)method_setImplementation(i, (IMP)nf_enc_init); nf_ee = (void *)method_setImplementation(q, (IMP)nf_enc_fim); nf_ft = (void *)method_setImplementation(x, (IMP)nf_textura);
+}
+// A tela do NoMac mostra 2 pontos por ponto do iPhone. Desenhar em 3 e reduzir depois custava mais que o dobro e não aparecia.
+static CGFloat (*nf_es)(id, SEL);
+static CGFloat nf_escala(id t, SEL s) { CGFloat e = nf_es(t, s); return e > 2 ? 2 : e; }
 __attribute__((constructor)) static void nf_liga(void) {
+  nf_desenho();
+  Method es = class_getInstanceMethod(NSClassFromString(@"UIScreen"), sel_registerName("scale")); if (es) nf_es = (void *)method_setImplementation(es, (IMP)nf_escala);
   Method rc = class_getInstanceMethod(NSString.class, @selector(rangeOfComposedCharacterSequenceAtIndex:)); nf_rc = (void *)method_setImplementation(rc, (IMP)nf_letra);
   Method th = class_getInstanceMethod(NSThread.class, @selector(name)); nf_nt = (void *)method_setImplementation(th, (IMP)nf_thread);
   Method u = class_getClassMethod(NSURL.class, @selector(fileURLWithPath:)); nf_url = (void *)method_setImplementation(u, (IMP)nf_pasta);
@@ -213,8 +281,8 @@ __attribute__((constructor)) static void nf_liga(void) {
 // No Metal, o índice só de uns (0xFFFF ou 0xFFFFFFFF) termina uma tira e começa outra; o Flutter usa isso nas formas com várias partes.
 // O simulador lia esse índice como um vértice, fora da memória, e o app fechava. Aqui cada tira vira um desenho.
 // O Flutter já escreveu os índices quando pede o desenho, então dá para ler agora.
-typedef void (*nf_desenho)(id, SEL, unsigned long, unsigned long, unsigned long, id, unsigned long);
-static nf_desenho nf_tira;
+typedef void (*nf_pede)(id, SEL, unsigned long, unsigned long, unsigned long, id, unsigned long);
+static nf_pede nf_tira;
 static void nf_tiras(id e, SEL s, unsigned long tipo, unsigned long n, unsigned long it, id b, unsigned long o) {
   const char *p = ((void *(*)(id, SEL))objc_msgSend)(b, sel_registerName("contents"));
   if ((tipo != 2 && tipo != 4) || !p) { nf_tira(e, s, tipo, n, it, b, o); return; }      // 2: tira de linhas; 4: tira de triângulos
@@ -228,6 +296,22 @@ static void nf_tiras(id e, SEL s, unsigned long tipo, unsigned long n, unsigned 
 static id (*nf_folha)(id, SEL);
 static id nf_prox(id l, SEL s) { if (![l valueForKey:@"device"]) { extern id nf_placa(void) __asm__("_MTLCreateSystemDefaultDevice"); [l setValue:nf_placa() forKey:@"device"]; } return nf_folha(l, s); }
 // print() do Dart vai para o registro; o endereço da edição ao vivo vai para o arquivo que o flutter.sh espera
+// Mostrar o quadro: o simulador copiava a tela três vezes, um byte por vez, com o desenho seguinte esperando. Aqui é uma cópia só, em outra linha.
+static Ivar nf_i_lay, nf_i_tex; static char nf_ja;
+static void nf_solta(void *info, const void *p, size_t n) { CFRelease(info); }
+static void nf_mostra(id dr) {
+  id lay = object_getIvar(dr, nf_i_lay), tex = object_getIvar(dr, nf_i_tex); const __isim_mtl_texture *t = nf_desc(tex);
+  CGDataProviderRef p = CGDataProviderCreateWithData((__bridge_retained void *)tex, t->levels[0], (size_t)t->level_bpr[0] * t->height, nf_solta); CGColorSpaceRef c = CGColorSpaceCreateDeviceRGB(); BOOL op = [[lay valueForKey:@"opaque"] boolValue];
+  CGImageRef i = CGImageCreate(t->width, t->height, 8, 32, t->level_bpr[0], c, (t->format == 80 ? kCGBitmapByteOrder32Little | (op ? kCGImageAlphaNoneSkipFirst : kCGImageAlphaPremultipliedFirst) : (op ? kCGImageAlphaNoneSkipLast : kCGImageAlphaPremultipliedLast)), p, 0, true, kCGRenderingIntentDefault);
+  CGColorSpaceRelease(c); CGDataProviderRelease(p); if (!i) return; id im = (__bridge_transfer id)i;
+  dispatch_async(dispatch_get_main_queue(), ^{ [lay setValue:im forKey:@"contents"]; });
+}
+static void (*nf_pr)(id, SEL);
+static void nf_present(id d, SEL s) {   static dispatch_queue_t fila; static dispatch_once_t um; dispatch_once(&um, ^{ fila = dispatch_queue_create("nomac.mostra", DISPATCH_QUEUE_SERIAL); });
+  int f = [[object_getIvar(d, nf_i_tex) valueForKey:@"pixelFormat"] intValue];
+  if (f != 80 && f != 70) nf_pr(d, s);
+  else if (!objc_getAssociatedObject(d, &nf_ja)) { objc_setAssociatedObject(d, &nf_ja, @YES, OBJC_ASSOCIATION_RETAIN); dispatch_async(fila, ^{ @autoreleasepool { nf_mostra(d); } }); }      // a textura volta para a fila quando o último dono solta o quadro
+}
 static void nf_diz(id c, SEL s, NSString *m) {
   NSRange r = [m rangeOfString:@"Dart VM service is listening on "]; NSString *arq = [NSBundle.mainBundle objectForInfoDictionaryKey:@"NoMacVivo"];
   if (r.length) { if (arq) [[m substringFromIndex:NSMaxRange(r)] writeToFile:arq atomically:YES encoding:NSUTF8StringEncoding error:nil]; return; }
@@ -235,5 +319,6 @@ static void nf_diz(id c, SEL s, NSString *m) {
 }
 __attribute__((visibility("default"))) void NoMacFlutterLiga(void) { Method g = class_getClassMethod(NSClassFromString(@"FlutterLogger"), sel_registerName("logDirect:")); if (g) method_setImplementation(g, (IMP)nf_diz);
   Method m = class_getClassMethod(NSClassFromString(@"FlutterMetalLayer"), sel_registerName("enabled")); if (m) method_setImplementation(m, (IMP)nf_nao);
-  Method t = class_getInstanceMethod(NSClassFromString(@"ISIMMTLRenderCommandEncoder"), sel_registerName("drawIndexedPrimitives:indexCount:indexType:indexBuffer:indexBufferOffset:")); if (t) nf_tira = (nf_desenho)method_setImplementation(t, (IMP)nf_tiras);
+  Method t = class_getInstanceMethod(NSClassFromString(@"ISIMMTLRenderCommandEncoder"), sel_registerName("drawIndexedPrimitives:indexCount:indexType:indexBuffer:indexBufferOffset:")); if (t) nf_tira = (nf_pede)method_setImplementation(t, (IMP)nf_tiras);
+  Class dr = NSClassFromString(@"_CAMetalDrawable") ?: NSClassFromString(@"Metal._CAMetalDrawable"); Method pr = class_getInstanceMethod(dr, sel_registerName("present")); nf_i_lay = class_getInstanceVariable(dr, "_layer"); nf_i_tex = class_getInstanceVariable(dr, "_texture"); if (pr && nf_i_lay && nf_i_tex) nf_pr = (void *)method_setImplementation(pr, (IMP)nf_present);
   Method f = class_getInstanceMethod(NSClassFromString(@"CAMetalLayer"), sel_registerName("nextDrawable")); nf_folha = (void *)method_setImplementation(f, (IMP)nf_prox); }

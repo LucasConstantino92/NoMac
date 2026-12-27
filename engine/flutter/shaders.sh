@@ -15,4 +15,14 @@ converte() {
 }
 export -f converte
 find "$E/entity/shaders" \( -name '*.frag' -o -name '*.vert' \) -print0 | xargs -0 -P 8 -n 1 bash -c 'converte "$0"'
-isim metal-compile -o "$2/impeller.metallib.dylib" "$T"/*.metal && { echo "ISIMMETALLIB 1"; cat "$T"/*.metal; } > "$2/impeller.metallib"
+# com as instruções de vetor e de meia precisão do processador, quando ele tem
+export V=; grep -qw avx2 /proc/cpuinfo && grep -qw f16c /proc/cpuinfo && grep -qw fma /proc/cpuinfo && V="-mavx2 -mfma -mf16c"
+python3 -I - "$(dirname "$(readlink -f ~/.local/bin/isim)")" "$2/impeller.metallib.dylib" "$T"/*.metal <<'P' || isim metal-compile -o "$2/impeller.metallib.dylib" "$T"/*.metal || exit 1
+import os, sys
+sys.path.insert(0, sys.argv[1]); sys.dont_write_bytecode = True
+import mslc
+cc = mslc.isim_cc
+mslc.isim_cc = lambda: cc() + os.environ['V'].split()
+mslc.compile(sys.argv[3:], sys.argv[2])
+P
+{ echo "ISIMMETALLIB 1"; cat "$T"/*.metal; } > "$2/impeller.metallib"

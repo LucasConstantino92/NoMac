@@ -38,7 +38,7 @@ prepara_ambiente() {
       (mkdir -p apoio/deb apoio/lib && cd apoio/deb && apt-get download libxml2-16 >/dev/null 2>&1 && for d in libxml2*.deb; do dpkg -x "$d" x; done && cp -L x/usr/lib/*/libxml2.so.16 ../lib/libxml2.so.2) || falha "Não foi possível baixar uma biblioteca de apoio."
     fi
   fi
-  local marca l n c=(); marca=2-$(cat "$AQUI"/{NoMacFlutter.m,Notification.swift,shaders.sh} "$RN"/{thin.py,plan.py,lock.sh} "$RN"/compat/{NoMacCompat.m,swiftui.s} | sha256sum | cut -c1-16)-$(basename "$RAIZ_ISIM")
+  local marca l n c=(); marca=2-$(cat "$AQUI"/{NoMacFlutter.m,draw.c,draw.h,Notification.swift,shaders.sh} "$RN"/{thin.py,plan.py,lock.sh} "$RN"/compat/{NoMacCompat.m,swiftui.s} | sha256sum | cut -c1-16)-$(basename "$RAIZ_ISIM")
   if [ "$(cat "$PRONTO/.marca" 2>/dev/null)" != "$marca" ]; then
     echo "Preparando o Flutter para o iPhone daqui (só na primeira vez)..."
     rm -rf "${PRONTO:?}"; mkdir -p "$PRONTO"/{Flutter,NoMacFlutter,App}.framework
@@ -58,10 +58,10 @@ H
       bash "$AQUI/shaders.sh" "$NF/flutter" "$NF" & S=$!
       (export NM=$NF/apoio NOMAC_ISIM; NOMAC_ISIM=$(basename "$RAIZ_ISIM"); bash "$RN/lock.sh") & G=$!
       isim swiftc -module-name NF -parse-as-library -O -c "$AQUI/Notification.swift" -o "$T/n.o" & N=$!
-      isim cc -fobjc-arc -w -c "$AQUI/NoMacFlutter.m" -o "$T/f.o"; isim cc -fobjc-arc -w -c "$RN/compat/NoMacCompat.m" -o "$T/c.o"; isim cc -c "$RN/compat/swiftui.s" -o "$T/s.o"; wait $N
+      isim cc -O3 -w $(grep -qw avx2 /proc/cpuinfo && grep -qw f16c /proc/cpuinfo && grep -qw fma /proc/cpuinfo && echo -mavx2 -mfma -mf16c) -c "$AQUI/draw.c" -o "$T/d.o"; isim cc -fobjc-arc -w -c "$AQUI/NoMacFlutter.m" -o "$T/f.o"; isim cc -fobjc-arc -w -c "$RN/compat/NoMacCompat.m" -o "$T/c.o"; isim cc -c "$RN/compat/swiftui.s" -o "$T/s.o"; wait $N
       R=(); for l in Foundation UIKit CoreGraphics CFNetwork Security MobileCoreServices QuartzCore CoreText Metal; do R+=("$SDK/System/Library/Frameworks/$l.framework/$l"); done
       for l in libc++.1 swift/libswiftCore swift/libswiftSwiftUI swift/libswiftCombine swift/libswift_Concurrency swift/libswift_StringProcessing; do [ -f "$SDK/usr/lib/$l.dylib" ] && R+=("$SDK/usr/lib/$l.dylib"); done
-      isim cc -dynamiclib "$T"/{n,f,c,s}.o -o "$PRONTO/NoMacFlutter.framework/NoMacFlutter" -install_name @rpath/NoMacFlutter.framework/NoMacFlutter "${R[@]}" -lobjc
+      isim cc -dynamiclib "$T"/{n,f,d,c,s}.o -o "$PRONTO/NoMacFlutter.framework/NoMacFlutter" -install_name @rpath/NoMacFlutter.framework/NoMacFlutter "${R[@]}" -lobjc
       B=$PRONTO/Flutter.framework/Flutter; python3 -I "$RN/thin.py" "$I/Flutter" "$B"; cp "$I"/{Info.plist,icudtl.dat} "$PRONTO/Flutter.framework/"
       sed -i 's/_syslog\x00/_nfslog\x00/g;s/_sysctlbyname\x00/_nfsctlbyname\x00/g;s/_SecTrustGetTrustResult\x00/_nfsTrustGetTrustResult\x00/g;s/_CFGetTypeID\x00/_nfGetTypeID\x00/g' "$B"
       for l in $(llvm-objdump --macho --dylibs-used "$B" | awk 'NR>1{print $1}' | grep -E '^/(System|usr/lib)' | grep -vE 'libobjc|libSystem'); do [ -e "$SDK$l" ] || c+=(-change "$l" @rpath/NoMacFlutter.framework/NoMacFlutter); done

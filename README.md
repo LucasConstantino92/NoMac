@@ -6,9 +6,9 @@
 
 **Create, build and test iPhone apps on Windows, without a Mac.**
 
-[![Download for Windows](https://img.shields.io/badge/Download-Windows_11-0078D4?style=for-the-badge)](https://github.com/lucaslessapacheco/NoMac/releases/latest/download/NoMac-0.14.5-setup.exe)
+[![Download for Windows](https://img.shields.io/badge/Download-Windows_11-0078D4?style=for-the-badge)](https://github.com/lucaslessapacheco/NoMac/releases/latest/download/NoMac-0.14.6-setup.exe)
 [![Downloads](https://img.shields.io/github/downloads/lucaslessapacheco/NoMac/total?style=for-the-badge&label=Downloads&color=8957e5)](https://github.com/lucaslessapacheco/NoMac/releases)
-[![Version 0.14.5](https://img.shields.io/badge/Version-0.14.5-2ea44f?style=for-the-badge)](#download)
+[![Version 0.14.6](https://img.shields.io/badge/Version-0.14.6-2ea44f?style=for-the-badge)](#download)
 [![License GPL 3.0](https://img.shields.io/badge/License-GPL_3.0-blue?style=for-the-badge)](LICENSE)
 [![Sponsor](https://img.shields.io/badge/Sponsor-%E2%9D%A4-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/lucaslessapacheco)
 
@@ -45,7 +45,7 @@ NoMac opens **Xcode (Swift)**, **Flutter**, **Expo** and **React Native** projec
 
 ## Download
 
-**[NoMac 0.14.5 for Windows](https://github.com/lucaslessapacheco/NoMac/releases/latest/download/NoMac-0.14.5-setup.exe)** (116 MB)
+**[NoMac 0.14.6 for Windows](https://github.com/lucaslessapacheco/NoMac/releases/latest/download/NoMac-0.14.6-setup.exe)** (116 MB)
 
 It is not code-signed yet, so Windows may show a warning. The app downloads everything else.
 
@@ -128,7 +128,7 @@ Flutter, Expo and React Native projects are built in a **copy** inside Linux. Th
 - Native libraries in Expo and React Native: checked on screen are Reanimated, Gesture Handler, React Navigation, SVG, Lottie, WebView, AsyncStorage, SQLite, SecureStore, Clipboard, NetInfo, expo-image, gradient, blur, slider, date picker, picker, camera, video, pager view and FlashList. Haptics, biometrics, notification and location permissions also answer. A few others compile but were not tried one by one. Not working yet: react-native-maps.
 - The simulated camera shows a sample picture. To use your own, save a `camera.jpg` or `camera.mp4` in `~/.local/share/nomac` inside the Linux part. Camera, video and sound use ffmpeg, which NoMac downloads the first time an app needs it.
 - Web pages (WebView) use WebKit for Linux, not Apple's Safari. NoMac downloads it the first time an app needs it. Taps reach the page as script events, so a page that checks for real touches can behave differently.
-- Touch is live: the screen follows your finger while you drag, including the swipe up to go home and the app switcher. Measured on one PC, scrolling draws about 40 to 50 frames per second in Swift and Expo apps, about 8 in Flutter apps and about 11 on the home screen. Pinch with two fingers is not available from the mouse yet.
+- Touch is live: the screen follows your finger while you drag, including the swipe up to go home and the app switcher. Measured on one PC, scrolling draws about 40 to 50 frames per second in Swift and Expo apps, about 35 to 40 in Flutter apps and about 11 on the home screen. Flutter apps draw at 2 pixels per point, so `devicePixelRatio` is 2 instead of 3. Pinch with two fingers is not available from the mouse yet.
 - Installer: `npm run installer` creates the Windows installer. It is not code-signed yet, so Windows may show a warning.
 - Real iPhone: Expo projects open over Wi-Fi with Expo Go. The connection was checked on the computer side; it has not been confirmed on a physical iPhone yet.
 - Missing: installing Swift, Flutter and React Native apps on a real iPhone, publishing to the App Store, and the mode that runs real iOS.
@@ -141,7 +141,7 @@ Interface fonts: Inter and JetBrains Mono (SIL OFL 1.1, in `ui/fonts`).
 
 File icons: [Material Icon Theme](https://github.com/material-extensions/vscode-material-icon-theme), [Catppuccin](https://github.com/catppuccin/vscode-icons) and [vscode-icons](https://github.com/vscode-icons/vscode-icons), MIT license, in `ui/icons`. The other sets are NoMac's own.
 
-Simulation engine: [isim](https://github.com/kolabs-dev/isim), Apache 2.0, downloaded during setup. The home screen in `engine/screens/SpringBoard` is based on its code, with our changes; the license and credits are in the same folder. The web page helper in `engine/isim-webkit.c` is its code, unchanged, with the license next to it. The apps, icons and wallpaper are NoMac's own. Editor: Monaco, MIT license.
+Simulation engine: [isim](https://github.com/kolabs-dev/isim), Apache 2.0, downloaded during setup. The home screen in `engine/screens/SpringBoard` is based on its code, with our changes; the license and credits are in the same folder. The web page helper in `engine/isim-webkit.c` is its code, unchanged, with the license next to it. The Flutter drawing code in `engine/flutter/draw.c` and `draw.h` follows its Metal code and is under the same license, with our changes. The apps, icons and wallpaper are NoMac's own. Editor: Monaco, MIT license.
 
 ## License
 
