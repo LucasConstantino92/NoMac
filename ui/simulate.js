@@ -21,7 +21,9 @@ export function createSimulator({ api, tr, el, attempt, state, openFile, showPan
     for (const [name, lat, lon] of places) { const b = button(tr(name)); b.type = 'button'; b.dataset.lugar = String([lat, lon].map((n) => n.toFixed(4))); b.onclick = go(lat, lon); chips.append(b); }
     pos.append(field('lat', 'Latitude', { inputMode: 'decimal' }), field('lon', 'Longitude', { inputMode: 'decimal' }));
     for (const [t, fn] of [['Andar', () => go(v('lat'), v('lon'), 'andar')()], ['Dirigir', () => go(v('lat'), v('lon'), 'dirigir')()], ['Tirar', () => go(null)()]]) { const b = button(t); b.type = 'button'; b.onclick = fn; moves.append(b); }
-    moves.append(button('Ir', true)); loc.append(chips, pos, moves); loc.onsubmit = (e) => go(v('lat'), v('lon'))(e);
+    const gpx = Object.assign(el('input'), { type: 'file', accept: '.gpx' }), follow = button('Seguir GPX'); follow.type = 'button'; follow.onclick = () => gpx.click();
+    gpx.onchange = act(async () => { const text = await gpx.files[0].text(); gpx.value = ''; const r = await api('sim/route', { gpx: text }); place(r.place, r.move); }, 'Seguindo o trajeto');
+    moves.append(follow, button('Ir', true)); loc.append(chips, pos, moves); loc.onsubmit = (e) => go(v('lat'), v('lon'))(e);
     const other = part('Outros'), acts = el('div', 'fichas');
     for (const [t, what, ok] of [['Rosto reconhecido', 'rosto', 'Face ID: rosto reconhecido'], ['Rosto errado', 'rosto-errado', 'Face ID: rosto não reconhecido'], ['Avisar pouca memória', 'memoria', 'Aviso de pouca memória enviado'], ['Agitar', 'agitar', 'Aparelho agitado']]) { const b = button(t); b.type = 'button'; b.onclick = act(() => api('sim/action', { what }), ok); acts.append(b); }
     other.append(acts); const p = el('p'); p.id = 'sim-estado'; p.setAttribute('role', 'status'); box.replaceChildren(push, link, loc, other, p);

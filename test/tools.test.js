@@ -53,6 +53,19 @@ test('simular: valida a notificação e o lugar, e só fala com iPhone ligado', 
   s.location({ lat: 1, lon: 2 }); s.location({}); assert.deepEqual(sent, ['location 1.000000 2.000000', 'location none']);
   await assert.rejects(s.link('sem esquema'), /link inteiro/); await assert.rejects(s.action('constructor'));
 });
+test('simular: segue um GPX no tempo dele, ou dirigindo se faltar horário, e fica no último ponto', (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] }); const wait = (s) => t.mock.timers.tick(s * 1000);
+  const session = new Session({}), sent = [], s = new Simular(session); session.input = (c) => sent.push(c);
+  const at = (tag, lat, time) => `<${tag} lat="${lat}" lon='10'>${time ? `<time>2026-01-01T00:00:${time}Z</time>` : ''}</${tag}>\n`;
+  const timed = at('wpt', 50) + at('trkpt', 0, '00') + at('trkpt', 1, '04') + at('trkpt', 3, '05');
+  assert.throws(() => s.route({ gpx: timed }), /Ligue o iPhone/); session.state.device = 'on';
+  s.route({ gpx: timed }); wait(2); assert.deepEqual(s.view, { place: [0.5, 10], move: 'gpx' });
+  assert.throws(() => s.route({ gpx: '<gpx/>' }), /pontos de trajeto/); assert.throws(() => s.route({ gpx: at('wpt', 91) }), /latitude/); assert.equal(s.view.move, 'gpx');
+  wait(9); assert.deepEqual(s.view, { place: [3, 10], move: null }); assert.equal(sent.length, 6);
+  for (const gpx of [at('wpt', 0) + at('wpt', 0.001), at('rtept', 0, '00') + at('rtept', 0.001, '00'), '<trkpt lon="10" lat="0"/><trkpt lon="10" lat="0.001"/>']) { s.route({ gpx }); wait(3); assert.ok(Math.abs(s.place[0] - (3 * 16.7) / 111320) < 1e-9); }
+  s.location({ lat: 1, lon: 2 }); wait(3); assert.deepEqual(s.view, { place: [1, 2], move: null });
+  s.route({ gpx: timed }); session.state.device = 'off'; const before = sent.length; wait(3); assert.deepEqual([s.view.move, sent.length], [null, before]);
+});
 test('ajustes: lê e grava em Expo, Swift e Flutter, e recusa valor que a Apple não aceita', async (t) => {
   for (const [name, patch] of [['AppExpo', { name: 'Loja "Boa" & Cia', id: 'br.com.loja.app', version: '2.1.0', permissions: { NSCameraUsageDescription: 'Para fotos <já>.' } }], ['FirstApp', { name: 'Loja "Boa" & Cia', id: 'br.com.loja.app', version: '2.1.0', permissions: { NSCameraUsageDescription: 'Para fotos <já>.' } }], ['AppFlutter', { version: '2.1.0', build: '7' }]]) {
     const p = await sample(t, name); await writeSettings(p, patch); const s = await readSettings(p);
