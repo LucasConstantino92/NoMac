@@ -21,6 +21,26 @@ export function point(lat, lon) {
   if (![lat, lon].every((x) => String(x ?? '').trim()) || !(Math.abs(a) <= 90) || !(Math.abs(b) <= 180)) throw new Error('A latitude vai de -90 a 90 e a longitude de -180 a 180.');
   return [a, b];
 }
+const meters = (a, b) => Math.hypot(b[0] - a[0], (b[1] - a[1]) * Math.cos((a[0] * Math.PI) / 180)) * 111320;
+// Pontos de um arquivo GPX, cada um com os segundos desde o começo: pelos horários do arquivo ou, se faltar algum, na velocidade de dirigir.
+export function track(gpx) {
+  const text = String(gpx ?? ''), tag = ['trkpt', 'rtept', 'wpt'].find((t) => new RegExp(`<${t}\\s`).test(text));       // trilha, rota ou pontos soltos
+  if (!tag) throw new Error('O arquivo não tem pontos de trajeto.');
+  const read = (p, name) => p.match(new RegExp(`\\b${name}\\s*=\\s*["']([^"']*)`))?.[1];
+  const points = text.split(new RegExp(`<${tag}\\s`)).slice(1).map((p) => ({ at: point(read(p, 'lat'), read(p, 'lon')), time: Date.parse(p.match(/<time>([^<]*)/)?.[1]) / 1000 }));
+  const timed = points.at(-1).time > points[0].time && points.every((p, i) => !i || p.time >= points[i - 1].time);
+  let s = 0;
+  return points.map(({ at, time }, i) => {
+    if (i) s += meters(points[i - 1].at, at) / SPEED.dirigir;
+    return { at, s: timed ? time - points[0].time : s };
+  });
+}
+// Onde se está depois de `s` segundos, em linha reta de um ponto ao outro.
+function along(path, s) {
+  const i = path.findIndex((p) => p.s > s); if (i < 0) return path.at(-1).at;
+  const a = path[i - 1], b = path[i], done = (s - a.s) / (b.s - a.s);
+  return a.at.map((v, k) => v + (b.at[k] - v) * done);
+}
 
 export class Simular {
   constructor(session, { every = 1000 } = {}) { Object.assign(this, { session, every, place: null, move: null }); }
@@ -52,6 +72,16 @@ export class Simular {
         this.place = [this.place[0] + Math.cos(angle) * step, this.place[1] + (Math.sin(angle) * step) / Math.max(0.05, Math.cos((this.place[0] * Math.PI) / 180))]; this.tell();
       }, this.every); this.timer.unref?.();
     }
+    return this.view;
+  }
+  // Segue os pontos de um arquivo GPX e fica no último.
+  route({ gpx }) {
+    const path = track(gpx), [lat, lon] = path[0].at; let s = 0;
+    this.location({ lat, lon }); this.move = 'gpx';
+    this.timer = setInterval(() => {
+      if (this.session.state.device !== 'on' || s >= path.at(-1).s) { clearInterval(this.timer); this.move = null; return; }
+      s += this.every / 1000; this.place = along(path, s); this.tell();
+    }, this.every); this.timer.unref?.();
     return this.view;
   }
   tell() { this.session.input(`location ${this.place[0].toFixed(6)} ${this.place[1].toFixed(6)}`); }

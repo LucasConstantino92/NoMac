@@ -28,7 +28,7 @@ NoMac opens **Xcode (Swift)**, **Flutter**, **Expo** and **React Native** projec
 - **Debugger**: click next to a line number and the app stops there, in Swift, Flutter, Expo and React Native. See the variables, go line by line and set conditions. If the app quits by itself, the **Crashes** tab shows why and on which line.
 - **SwiftUI preview**: the `#Preview` screens of the open file update as you type.
 - **Performance**: memory, CPU and every freeze while you use the app, with the function and the line that caused it.
-- **Simulate** notifications, links, location (standing still, walking or driving), Face ID, low memory and shake.
+- **Simulate** notifications, links, location (standing still, walking, driving or following a GPX file), Face ID, low memory and shake.
 - **App settings on screen**: name, icon, version, permissions and libraries, without editing project files by hand.
 - **Git**: see what changed, save versions, use branches, and push to or pull from GitHub. AI can write the message.
 - **Works from your own terminal and editor**: `nomac run`, in the project folder, opens any app on the iPhone. With Expo you can also run `npx expo start` in VS Code or any terminal and press `i`. The iPhone opens with your app, as on a Mac, using your Metro: reload and logs stay in your terminal. NoMac does not need to be open.

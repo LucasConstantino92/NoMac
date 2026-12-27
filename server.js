@@ -231,6 +231,7 @@ export function createServer({ session, engine, store, shell, assist = new Assis
     'POST sim/link': async ({ url }) => { await sim.link(url); return {}; },
     'POST sim/action': async ({ what }) => { await sim.action(what); return {}; },
     'POST sim/location': async (b) => sim.location(b),
+    'POST sim/route': async (b) => sim.route(b),
     'POST sim/crash': async ({ file }) => { if (!/^[^/\\]+\.ips$/.test(file ?? '')) throw new Error('Relatório desconhecido.'); const c = await engine.crashes('ver', file, session.state.project?.dir ?? ''); return { ...c, texto: c.texto || session.reasons?.[file] || '' }; },
     'POST sim/crash/clear': async () => { await engine.crashes('limpar'); session.set({ falha: null }); return {}; },
     'POST perf/start': async () => { dir(); await medidor.start(); return {}; },
