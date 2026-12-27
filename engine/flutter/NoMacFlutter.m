@@ -152,6 +152,10 @@ F(int, nfsctlbyname, const char *n, void *o, size_t *z, void *a, size_t k) {
 }
 
 #include <stdarg.h>
+extern bool SecTrustEvaluateWithError(void *, void **); extern int SecTrustGetTrustResult(void *, unsigned *);
+F(int, nfsTrustGetTrustResult, void *t, unsigned *r) { SecTrustEvaluateWithError(t, NULL); return SecTrustGetTrustResult(t, r); }      // no iOS perguntar o resultado já avalia o certificado; sem isso todo https é recusado
+extern unsigned long CFGetTypeID(const void *), CFBooleanGetTypeID(void);
+F(unsigned long, nfGetTypeID, const void *v) { return v == (__bridge void *)@YES || v == (__bridge void *)@NO ? CFBooleanGetTypeID() : CFGetTypeID(v); }      // o motor diz que sim/não é número, e os plugins entregavam 1 em vez de true
 F(void, nfslog, int p, const char *f, ...) { va_list a; va_start(a, f); char b[2048]; vsnprintf(b, sizeof b, f, a); va_end(a); NSLog(@"%s", b); }   // recados do motor do Flutter no registro
 
 #pragma mark nomes internos que a biblioteca objective_c do Dart consulta

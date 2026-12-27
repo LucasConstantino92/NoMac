@@ -79,8 +79,8 @@ async function dependencies(dir) {
   return out;
 }
 
-export async function review(project, { problems = [] } = {}) {
-  const { dir, kind } = project, t0 = Date.now(), items = [], add = (level, id, title, why, more = {}) => items.push({ level, id, title: [title].flat(), why: [why].flat(), ...more });
+export async function review(project, { problems = [], layout = [] } = {}) {
+  const { dir, kind } = project, t0 = Date.now(), items = [...layout], add = (level, id, title, why, more = {}) => items.push({ level, id, title: [title].flat(), why: [why].flat(), ...more });
   const flat = (l) => l.flatMap((i) => (i.children ? flat(i.children) : [i.path])), files = flat(await tree(dir));
   const f = (kind === 'expo' && !files.some((x) => /^ios\/[^/]+\.xcodeproj$/.test(x)) ? await expoFacts(dir, files) : await native(dir, kind === 'xcode' ? '' : 'ios')) ?? { usage: {}, missing: true };
   const deps = await dependencies(dir);

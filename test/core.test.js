@@ -28,6 +28,7 @@ import { block, blocks, bridge, findMetro } from '../core/metro.js';
 import { metroPort, phones } from '../core/terminal.js';
 import { Conta, trusted } from '../core/account.js';
 import { link, review } from '../core/publish.js';
+import { check as layout } from '../core/layout.js';
 import { table } from '../ui/strings.js';
 
 async function folder(t, files) {
@@ -568,8 +569,27 @@ test('publicar: projeto do Xcode, com os ajustes do app e não os dos testes', a
   for (const id of ['erros', 'minimo', 'icone', 'NSLocationWhenInUseUsageDescription', 'motivos']) assert.equal(r[id].level, 'falta', id);
   assert.equal(r.motivos.line, 3); assert.equal(link('constructor'), null); assert.match(link('login'), /^https:\/\/developer\.apple\.com\//);
 });
+test('layout: acha o que está cortado, sob a câmera, sobreposto ou pequeno, e deixa passar listas, menus e painéis', () => {
+  const rows = (...l) => [[0, 'application', 0, 0, 402, 874, 'x'], [1, 'window', 0, 0, 402, 874], ...l].map((r) => r.join('\t')).join('\n'), ids = (...l) => layout(rows(...l), 'iphone17pro').map((i) => i.id), one = (...l) => layout(rows(...l), 'iphone17pro')[0];
+  const el = (d, type, x, y, w, h, name) => [d, type, x, y, w, h, '', name, '', '', 'eh'], ok = el(2, 'button', 20, 300, 200, 44, 'Entrar');
+  assert.deepEqual([one(ok).level, one(ok).title[1]], ['ok', 'iPhone 17 Pro']);
+  assert.deepEqual(ids(ok, el(2, 'staticText', 300, 400, 180, 20, 'Total')), ['layout-corte']);
+  assert.deepEqual(ids(ok, el(2, 'button', 20, 900, 200, 44, 'Salvar')), ['layout-corte']);
+  assert.deepEqual(ids(ok, el(2, 'staticText', 20, 20, 100, 20, 'Título')), ['layout-barra']);
+  assert.deepEqual(ids(ok, el(2, 'staticText', 20, 100, 100, 20, 'A'), el(2, 'staticText', 30, 105, 100, 20, 'B')), ['layout-cima']);
+  const s = one(el(2, 'button', 20, 300, 20, 18, 'X')); assert.equal(s.id, 'layout-dedo'); assert.match(s.why[2], /20×18/);
+  // rolagem, carrossel, menu guardado ao lado, texto dentro do botão e painel que cobre a tela
+  assert.deepEqual(ids(el(2, 'scrollView', 0, 0, 402, 874, ''), el(3, 'staticText', 20, 5, 100, 20, 'A'), el(3, 'button', 380, 200, 120, 44, 'B'), el(3, 'staticText', 20, 1200, 100, 20, 'C')), ['layout']);
+  assert.deepEqual(ids(ok, el(2, 'other', -300, 0, 300, 874, ''), el(3, 'button', -280, 100, 200, 44, 'Menu')), ['layout']);
+  assert.deepEqual(ids(ok, el(3, 'staticText', 30, 310, 100, 20, 'Entrar agora')), ['layout']);
+  assert.deepEqual(ids(el(2, 'other', 0, 0, 402, 874, ''), el(3, 'staticText', 20, 100, 100, 20, 'Atrás'), el(2, 'other', 0, 60, 402, 814, ''), el(3, 'staticText', 20, 100, 100, 20, 'Frente')), ['layout']);
+  // React Native: só "other", com nome no texto e na área de toque
+  assert.deepEqual(ids(el(2, 'other', 20, 76, 362, 41, 'Loja'), el(2, 'other', 20, 200, 20, 20, 'x'), el(3, 'other', 22, 202, 16, 16, 'x')), ['layout-dedo']);
+  assert.deepEqual(ids(el(2, 'other', 20, 76, 482, 41, 'Loja')), ['layout-corte']);
+  assert.equal(layout('', 'iphone17pro')[0].level, 'voce');
+});
 test('publicar e conta: todo texto tem inglês e espanhol', async () => {
-  const src = (await Promise.all(['core/publish.js', 'core/account.js'].map((f) => readFile(new URL(`../${f}`, import.meta.url), 'utf8')))).join('\n').replace(/^\s*(\/\/|import).*$/gm, '');
+  const src = (await Promise.all(['core/publish.js', 'core/layout.js', 'core/account.js'].map((f) => readFile(new URL(`../${f}`, import.meta.url), 'utf8')))).join('\n').replace(/^\s*(\/\/|import).*$/gm, '');
   const texts = [...src.matchAll(/'((?:[^'\\\n]|\\.)*)'/g)].map((m) => m[1]).filter((s) => /^[A-ZÉÍÁÀ][^<]*[a-zçãáéíóú}]\s.*[a-zç]/.test(s) || /[.!]$/.test(s) && / /.test(s));
   assert.ok(texts.length > 60); assert.deepEqual(texts.filter((s) => !table[s]), []);
 });

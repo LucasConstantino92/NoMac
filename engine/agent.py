@@ -190,6 +190,27 @@ def main():
             if 'isim host: screenshot' not in text:
                 log(text)
 
+    def le_tela():
+        """Manda os elementos da tela, com posição e tamanho (core/layout.js)."""
+        saida, texto, antes = f'{tmp}/layout-{time.time_ns()}', '', None
+        if open_bundle[0]:
+            command('dump ' + saida)
+            fim = time.time() + 3
+            while time.time() < fim:
+                time.sleep(0.05)
+                try:
+                    with open(saida, encoding='utf-8', errors='replace') as f:
+                        texto = f.read()
+                except FileNotFoundError:
+                    continue
+                if texto and texto == antes:      # parou de crescer
+                    break
+                antes = texto
+            if os.path.exists(saida):
+                os.remove(saida)
+        aberto = (texto.split('\n', 1)[0].split('\t') + [''] * 7)[6]
+        log('NOMAC-LAYOUT ' + json.dumps(texto if aberto and aberto == open_bundle[0] else ''))
+
     def read_input():
         for line in sys.stdin:
             try:
@@ -198,6 +219,8 @@ def main():
                     tocar(msg['toque'])
                 elif 'app' in msg:
                     open_app(msg['app'], msg.get('espera'))
+                elif 'layout' in msg:
+                    threading.Thread(target=le_tela, daemon=True).start()
                 elif 'push' in msg:
                     if not open_bundle[0]:
                         log('Execute um app antes de mandar uma notificação.')

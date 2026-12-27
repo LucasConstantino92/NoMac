@@ -59,11 +59,11 @@ H
       (export NM=$NF/apoio NOMAC_ISIM; NOMAC_ISIM=$(basename "$RAIZ_ISIM"); bash "$RN/lock.sh") & G=$!
       isim swiftc -module-name NF -parse-as-library -O -c "$AQUI/Notification.swift" -o "$T/n.o" & N=$!
       isim cc -fobjc-arc -w -c "$AQUI/NoMacFlutter.m" -o "$T/f.o"; isim cc -fobjc-arc -w -c "$RN/compat/NoMacCompat.m" -o "$T/c.o"; isim cc -c "$RN/compat/swiftui.s" -o "$T/s.o"; wait $N
-      R=(); for l in Foundation UIKit CoreGraphics CFNetwork MobileCoreServices QuartzCore CoreText Metal; do R+=("$SDK/System/Library/Frameworks/$l.framework/$l"); done
+      R=(); for l in Foundation UIKit CoreGraphics CFNetwork Security MobileCoreServices QuartzCore CoreText Metal; do R+=("$SDK/System/Library/Frameworks/$l.framework/$l"); done
       for l in libc++.1 swift/libswiftCore swift/libswiftSwiftUI swift/libswiftCombine swift/libswift_Concurrency swift/libswift_StringProcessing; do [ -f "$SDK/usr/lib/$l.dylib" ] && R+=("$SDK/usr/lib/$l.dylib"); done
       isim cc -dynamiclib "$T"/{n,f,c,s}.o -o "$PRONTO/NoMacFlutter.framework/NoMacFlutter" -install_name @rpath/NoMacFlutter.framework/NoMacFlutter "${R[@]}" -lobjc
       B=$PRONTO/Flutter.framework/Flutter; python3 -I "$RN/thin.py" "$I/Flutter" "$B"; cp "$I"/{Info.plist,icudtl.dat} "$PRONTO/Flutter.framework/"
-      sed -i 's/_syslog\x00/_nfslog\x00/g;s/_sysctlbyname\x00/_nfsctlbyname\x00/g' "$B"
+      sed -i 's/_syslog\x00/_nfslog\x00/g;s/_sysctlbyname\x00/_nfsctlbyname\x00/g;s/_SecTrustGetTrustResult\x00/_nfsTrustGetTrustResult\x00/g;s/_CFGetTypeID\x00/_nfGetTypeID\x00/g' "$B"
       for l in $(llvm-objdump --macho --dylibs-used "$B" | awk 'NR>1{print $1}' | grep -E '^/(System|usr/lib)' | grep -vE 'libobjc|libSystem'); do [ -e "$SDK$l" ] || c+=(-change "$l" @rpath/NoMacFlutter.framework/NoMacFlutter); done
       llvm-install-name-tool "${c[@]}" "$B"; python3 -I "$RN/plan.py" "$B"
       echo 'int nomac_app;' > "$T/a.c"; isim cc -dynamiclib "$T/a.c" -o "$PRONTO/App.framework/App" -install_name @rpath/App.framework/App

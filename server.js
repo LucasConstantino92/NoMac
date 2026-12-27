@@ -242,7 +242,7 @@ export function createServer({ session, engine, store, shell, assist = new Assis
     'POST dep/vars': async ({ frame }) => ({ items: await debug.vars(frame) }),
     'POST dep/expand': async ({ ref }) => ({ items: await debug.expand(ref) }),
     'POST dep/eval': async ({ frame, text }) => debug.evaluate(frame, text),
-    'GET publish': async () => { dir(); return review(session.state.project, { problems: session.state.problems }); },
+    'GET publish': async () => { dir(); const layout = await session.layout(); return review(session.state.project, { problems: session.state.problems, layout }); },
     'POST publish/link': async ({ id }) => { const url = link(id); if (!url) throw new Error('Página desconhecida.'); await shell.browse(url); return {}; },
     'POST input': async ({ cmd, toque }) => { if (typeof cmd === 'string' && cmd.length < 5000) session.input(cmd); if (Array.isArray(toque) && toque.length < 200) session.touch(toque); return {}; },
   };

@@ -4,7 +4,7 @@
 Faz o que a ferramenta do Flutter só faz no Mac: reúne os plugins em um pacote Swift e escreve as configurações.
 Mostra "fora: NOME motivo" para cada plugin que não dá para usar aqui.
 """
-import json, os, re, shutil, sys
+import glob, json, os, re, shutil, sys
 
 W, NF, FORA = sys.argv[1], sys.argv[2], set(sys.argv[3:])
 IOS, PAC = os.path.join(W, 'ios'), os.path.join(W, 'ios/Flutter/ephemeral/Packages')
@@ -63,6 +63,22 @@ def _acima(f, raiz):
     return [r for r, _, _ in os.walk(alvo)]
 
 
+def ajustes_c(pasta):
+    """O SwiftPM da Apple compila Objective-C com ARC; o do motor não. Liga só em quem não compila sem ele, porque o ARC também recusa chamadas que o SDK daqui não conhece."""
+    if not any(f.endswith(('.m', '.mm')) and '__weak' in ler(f) for f in fontes(pasta)):
+        return ''
+    for f in fontes(pasta):      # o que a localização da Apple tem e a do motor não; a posição daqui é sempre simulada
+        t = ler(f)
+        n = re.sub(r'@\(\w+\.sourceInformation\.isSimulatedBySoftware\)', '@YES', t).replace('CLActivityTypeMaritime', '((CLActivityType)6)') if f.endswith(('.m', '.mm')) else t
+        if n != t:
+            grava(f, n)
+    # O Xcode junta sozinho os frameworks citados no código; aqui é preciso dizer quais são.
+    usa = sorted({x for f in fontes(pasta) + [os.path.join(r, h) for r, _, fs in os.walk(pasta) for h in fs if h.endswith('.h')] for x in re.findall(r'^\s*[#@]import\s+<?(\w+)(?:/\w+\.h>|;)', ler(f), re.M)
+                  if glob.glob(os.path.expanduser(f'~/.local/lib/isim/*/sdk/System/Library/Frameworks/{x}.framework'))})
+    return ('\nfor t in package.targets where t.type == .regular { t.cSettings = (t.cSettings ?? []) + '
+            '[.unsafeFlags(["-fobjc-arc"])]; t.linkerSettings = (t.linkerSettings ?? []) + [' + ', '.join(f'.linkedFramework("{x}")' for x in usa) + '] }\n')
+
+
 def pacote_do_plugin(nome, raiz, destino):
     """Copia o plugin como pacote Swift; se ele só tiver a receita antiga (podspec), escreve o pacote."""
     for sub in ('ios', 'darwin'):
@@ -74,7 +90,7 @@ def pacote_do_plugin(nome, raiz, destino):
             if 'FlutterFramework' not in t:
                 t += ('\npackage.dependencies.append(.package(name: "FlutterFramework", path: "../FlutterFramework"))\n'
                       'for t in package.targets where t.type == .regular { t.dependencies.append(.product(name: "FlutterFramework", package: "FlutterFramework")) }\n')
-            grava(m, t)
+            grava(m, t + ajustes_c(destino))
             ajusta_swift(destino)
             return (re.search(r'\.library\(\s*name:\s*"([^"]+)"', t) or [0, nome.replace('_', '-')])[1]
         spec = os.path.join(raiz, sub, nome + '.podspec')
@@ -95,7 +111,7 @@ let package = Package(name: "{nome}", platforms: [.iOS("13.0")],
   products: [.library(name: "{nome.replace('_', '-')}", targets: ["{nome}"])],
   dependencies: [.package(name: "FlutterFramework", path: "../FlutterFramework")],
   targets: [.target(name: "{nome}", dependencies: [.product(name: "FlutterFramework", package: "FlutterFramework")]{'' if any(swift) else ', publicHeadersPath: "."'})])
-''')
+''' + ajustes_c(destino))
             ajusta_swift(destino)
             return nome.replace('_', '-')
     deixa_de_fora(nome, 'não tem parte iOS que eu conheça')

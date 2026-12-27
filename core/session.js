@@ -1,6 +1,8 @@
 import { Tela } from './screen.js';
 import { EventEmitter } from 'node:events';
 import { share } from './phone.js';
+import { readDart } from './debug/dart-layout.js';
+import { CLOSED, check } from './layout.js';
 import { bridge, findMetro } from './metro.js';
 import { parseLive, parseProblem, parseTest } from './problems.js';
 
@@ -156,7 +158,7 @@ export class Session extends EventEmitter {
     this.model = model;
     const phone = this.engine.device(model, app, {
       lang: this.lang, espera,
-      onLine: (l) => { const c = l.match(/crash report written to .*\/([^/]+\.ips)$/); if (c) { this.reasons = { ...this.reasons, [c[1]]: this.fatal() }; this.set({ falha: c[1] }); } this.line(l); },
+      onLine: (l) => { if (l.startsWith('NOMAC-LAYOUT ')) return void this.reading?.(JSON.parse(l.slice(13))); const c = l.match(/crash report written to .*\/([^/]+\.ips)$/); if (c) { this.reasons = { ...this.reasons, [c[1]]: this.fatal() }; this.set({ falha: c[1] }); } this.line(l); },
       onFrame: (f) => {
         if (this.phone !== phone) return;
         const ys = this.tela.add(f);
@@ -193,6 +195,13 @@ export class Session extends EventEmitter {
   }
   // O Swift escreve o motivo no registro logo antes de parar.
   fatal() { return this.log.slice(-20).map((l) => l.match(/(?:Fatal error|Precondition failed|Assertion failed)(?:: (.+))?$/)).filter(Boolean).at(-1)?.[0].replace(/^Fatal error: /, '') ?? null; }
+  // Problemas de layout da tela aberta; sem app na tela, só o lembrete de conferir.
+  async layout() {
+    const { phone, model } = this; if (!phone || this.state.device !== 'on' || this.state.task) return [CLOSED];
+    this.layoutWork ??= new Promise((done) => { const late = setTimeout(done, 5000); this.reading = (text) => { clearTimeout(late); done(text); }; phone.send({ layout: true }); }).finally(() => { this.layoutWork = this.reading = null; });
+    const text = await this.layoutWork, dart = this.state.project?.kind === 'flutter' && this.debug?.url; if (!text) return [CLOSED];
+    return check(dart ? await readDart(dart).catch((e) => { this.line(`Layout: ${e.message}`); return ''; }) : text, model);
+  }
   input(cmd) { this.phone?.send({ cmd }); }
   // Dedo ao vivo: "d X Y" aperta, "m X Y" move, "u X Y" solta, "w X Y DX DY" rola, em pontos da tela.
   touch(list) { const ok = list.filter((t) => /^(?:[dmu]( -?\d+(\.\d+)?){2}|w( -?\d+(\.\d+)?){4})$/.test(t)); if (ok.length) this.phone?.send({ toque: ok }); }
