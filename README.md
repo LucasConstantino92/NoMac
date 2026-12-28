@@ -14,7 +14,7 @@
 
 NoMac opens **Xcode (Swift)**, **Flutter**, **Expo** and **React Native** projects, builds them, shows the app on a simulated iPhone and points out errors in the editor.
 
-![NoMac with a Flutter app, the assistant and the simulated iPhone](images/nomac-en.png)
+![NoMac with an Expo app, the assistant and the simulated iPhone](images/nomac-en.png)
 
 </div>
 
@@ -39,7 +39,7 @@ NoMac opens **Xcode (Swift)**, **Flutter**, **Expo** and **React Native** projec
 - **Works from your own terminal and editor**: `nomac run`, in the project folder, opens any app on the iPhone. With Expo you can also run `npx expo start` in VS Code or any terminal and press `i`. The iPhone opens with your app, as on a Mac, using your Metro: reload and logs stay in your terminal. NoMac does not need to be open.
 - **Live editing** for Flutter and Expo: save the file and the app updates.
 - **Your real iPhone, with nothing to install or sign**: scan a code and any app, in Swift, Flutter, React Native or Expo, opens in the iPhone's browser over Wi-Fi, with touch. The app keeps running on the computer. Expo projects can also run on the iPhone itself, in Expo Go.
-- **Install on your iPhone**: a GitHub Mac builds the project without any Apple key, NoMac signs it on your computer with your paid developer account and installs it over the USB cable. A finished `.ipa` works too, signed or not.
+- **Install on your iPhone**: a GitHub Mac builds the project without any Apple key, NoMac signs it on your computer with your paid developer account and installs it over the USB cable. A finished `.ipa` of your own app works too, signed or not. Read [Apple's rules](#apples-rules) first.
 - **App Store check**: the Publish tab reads the project in moments and lists what Apple would reject, what to review and what only you can do, each with its rule. With the app running, it also checks the layout of the open screen: text or buttons cut off, under the camera or home bar, overlapping, or too small to tap. Claude or Codex can fix the items, with Undo.
 - **App Store images**: one click, and Claude or Codex walks through the app on the simulated iPhone, picks the screens, draws the background and writes the headlines, the description and the keywords in English, Portuguese or Spanish. Or say how you want it, and choose the screens yourself. NoMac makes the images at the size Apple asks for and saves everything in your Pictures folder. Use it with test data: AI taps the app by itself, and the photos go to your AI account.
 - **Upload guide**: step by step to the App Store without a Mac, through a cloud service. NoMac creates the build file, for Expo's EAS, Codemagic or GitHub Actions, and with Expo it starts the build and upload in a terminal.
@@ -51,6 +51,8 @@ NoMac opens **Xcode (Swift)**, **Flutter**, **Expo** and **React Native** projec
 - **Report a problem**: a button gathers the version and the last messages, removes the names, folders and passwords it recognizes, and shows you everything before opening GitHub.
 - **New version notice**: NoMac asks GitHub at most every 12 hours if there is a newer version, sending nothing about you or your projects. It never installs by itself.
 - **English, Portuguese and Spanish**, in the interface and on the simulated iPhone.
+
+![App Store images made by AI from the screens of a sample app](images/app-store.png)
 
 ![Choosing a theme and the file icons](images/themes.png)
 
@@ -100,6 +102,15 @@ What is kept where:
 - GitHub Macs are free for public repositories. Private ones use the included monthly allowance of your GitHub plan.
 
 Apps with extensions, such as widgets, cannot be signed yet, and capabilities such as push notifications are not turned on for you.
+
+### Apple's rules
+
+We read the [Apple Developer Program License Agreement](https://developer.apple.com/support/terms/apple-developer-program-license-agreement/) (December 2026) with NoMac in mind. This is our reading, not legal advice, and Apple has not reviewed or approved NoMac.
+
+- **Use only your own key.** You are responsible for keeping keys and certificates safe and may not hand them to others (sections 2.1 and 5). NoMac has no server: the key stays on your computer, and nobody at NoMac receives it. Never send your `.p8` to anyone, us included, and never put it in a repository.
+- **Sign only your own apps.** Apple does not allow using your certificate to sign someone else's app. The `.ipa` option is for apps you made.
+- **Apple's SDKs run only on Apple computers** (section 2.6). That is why the build happens on a GitHub Mac and not on Windows.
+- **What is not clear.** Section 2.1 says account services are used through Apple's website or Apple's products, as authorized by Apple. Section 2.6 limits provisioning profiles to Apple devices. NoMac calls Apple's official API from Windows and puts the profile inside the app that goes to your iPhone, and the agreement does not say whether that is accepted. The simulated iPhone, the browser mode and Expo Go use no Apple account. If this matters to you, ask Apple before using the cable option.
 
 ## From the terminal
 
