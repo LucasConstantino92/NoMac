@@ -1,4 +1,5 @@
 import { Tela } from './screen.js';
+import { Tamanhos } from './sizes.js';
 import { EventEmitter } from 'node:events';
 import { share } from './phone.js';
 import { readDart } from './debug/dart-layout.js';
@@ -14,9 +15,10 @@ export class Session extends EventEmitter {
     super();
     this.setMaxListeners(50);
     this.engine = engine;
-    this.state = { project: null, task: null, stage: null, device: 'off', celular: null, error: null, problems: [], tests: null };
+    this.state = { project: null, task: null, stage: null, device: 'off', celular: null, tamanhos: [], ajuste: null, error: null, problems: [], tests: null };
     this.log = [];
     this.tela = new Tela();
+    this.tamanhos = new Tamanhos(this, engine);
   }
   set(patch) { Object.assign(this.state, patch); this.emit('event', { type: 'state', state: this.state }); }
   line(text) {
@@ -98,7 +100,7 @@ export class Session extends EventEmitter {
       if (!same) await this.stopDevice({ keepLive: true });
       const espera = await this.debug?.before(r.app);
       if (same && this.phone) this.phone.send({ app: r.app, espera }); else this.startDevice(device, r.app, espera);
-      this.debug?.launched(r.app);
+      this.debug?.launched(r.app); this.tamanhos.launch(r.app);
     });
   }
   test({ device, scheme }) {
@@ -157,7 +159,7 @@ export class Session extends EventEmitter {
   startDevice(model, app, espera) {
     this.model = model;
     const phone = this.engine.device(model, app, {
-      lang: this.lang, espera,
+      lang: this.lang, espera, ajuste: this.ajustes,
       onLine: (l) => { if (l.startsWith('NOMAC-LAYOUT ')) return void this.reading?.(JSON.parse(l.slice(13))); const c = l.match(/crash report written to .*\/([^/]+\.ips)$/); if (c) { this.reasons = { ...this.reasons, [c[1]]: this.fatal() }; this.set({ falha: c[1] }); } this.waiting(l); this.line(l); },
       onFrame: (f) => {
         if (this.phone !== phone) return;
@@ -170,19 +172,19 @@ export class Session extends EventEmitter {
     this.set({ device: 'starting', modelo: model });
     phone.done.then((r) => {
       if (this.phone !== phone) return;
-      this.phone = null;
+      this.phone = null; this.posicao = null; this.tamanhos.close();
       this.stopLive(); this.debug?.closed();
-      this.set({ device: 'off', espera: null, error: r.code === 0 ? this.state.error : 'O simulador fechou sozinho. Veja o registro.' });
+      this.set({ device: 'off', espera: null, ajuste: null, error: r.code === 0 ? this.state.error : 'O simulador fechou sozinho. Veja o registro.' });
     });
   }
   // O que o iPhone baixa na primeira vez que um app precisa (engine/agent.py) aparece no alto, para a pessoa saber por que o app ainda não abriu.
   waiting(l) {
     if (/^Preparando .*\(só na primeira vez\)/.test(l)) this.set({ espera: l.replace(/\.+$/, '') });
-    else if (this.state.espera && (/isim: launching (?!Home Screen)/.test(l) || /^(?:Câmera, vídeo e som|Páginas web) prontas?|^(?:Este Linux não permite|Não foi possível|Os pacotes das)/.test(l))) this.set({ espera: null });
+    else if (this.state.espera && (/isim: launching (?!Home Screen)/.test(l) || /^(?:Câmera, vídeo e som|Páginas web) prontas?|^Não foi possível preparar os sensores|^(?:Este Linux não permite|Não foi possível|Os pacotes das)/.test(l))) this.set({ espera: null });
   }
   async stopDevice({ keepLive } = {}) {
     const { phone } = this;
-    if (!keepLive) this.stopLive();
+    if (!keepLive) { this.stopLive(); this.tamanhos.close(); this.posicao = null; }
     if (!phone) return;
     this.phone = null;
     await this.debug?.closed();
@@ -191,13 +193,25 @@ export class Session extends EventEmitter {
     await Promise.race([phone.done, new Promise((r) => { timer = setTimeout(r, 5000); })]);
     clearTimeout(timer);
     phone.kill();
-    this.set({ device: 'off', espera: null });
+    this.set({ device: 'off', espera: null, ...(keepLive ? {} : { ajuste: null }) });
   }
   async stop() {
     if (this.state.task) this.stopping = true;      // vale mesmo antes de o primeiro programa abrir
     if (this.proc) { this.stopping = true; this.proc.kill(); }
     else await this.stopDevice();
   }
+  // Internet, tamanho da letra e acessibilidade, em todos os aparelhos ligados. Vale até desligar o iPhone.
+  adjust(ajuste) {
+    this.phone?.send({ ajuste: ajuste ?? {} });
+    for (const id of this.tamanhos.on.keys()) this.tamanhos.send(id, { ajuste: ajuste ?? {} });
+    this.set({ ajuste });
+  }
+  // Como a pessoa segura o iPhone, em graus a partir dele em pé: frente, girar e lado. Os sensores de movimento seguem.
+  hold(posicao) {
+    this.posicao = posicao?.some((g) => g) ? posicao : null;
+    for (const send of [(m) => this.phone?.send(m), ...[...this.tamanhos.on.keys()].map((id) => (m) => this.tamanhos.send(id, m))]) send({ posicao: this.posicao ?? [0, 0, 0] });
+  }
+  get ajustes() { return this.posicao ? { ...this.state.ajuste, posicao: this.posicao } : this.state.ajuste; }
   // O Swift escreve o motivo no registro logo antes de parar.
   fatal() { return this.log.slice(-20).map((l) => l.match(/(?:Fatal error|Precondition failed|Assertion failed)(?:: (.+))?$/)).filter(Boolean).at(-1)?.[0].replace(/^Fatal error: /, '') ?? null; }
   // Problemas de layout da tela aberta; sem app na tela, só o lembrete de conferir.
@@ -207,7 +221,9 @@ export class Session extends EventEmitter {
     const text = await this.layoutWork, dart = this.state.project?.kind === 'flutter' && this.debug?.url; if (!text) return [CLOSED];
     return check(dart ? await readDart(dart).catch((e) => { this.line(`Layout: ${e.message}`); return ''; }) : text, model);
   }
-  input(cmd) { this.phone?.send({ cmd }); }
-  // Dedo ao vivo: "d X Y" aperta, "m X Y" move, "u X Y" solta, "w X Y DX DY" rola, em pontos da tela.
-  touch(list) { const ok = list.filter((t) => /^(?:[dmu]( -?\d+(\.\d+)?){2}|w( -?\d+(\.\d+)?){4})$/.test(t)); if (ok.length) this.phone?.send({ toque: ok }); }
+  // model: um dos outros tamanhos abertos ao lado; sem ele, o iPhone principal.
+  to(model, o) { if (model && model !== this.model) this.tamanhos.send(model, o); else this.phone?.send(o); }
+  input(cmd, model) { this.to(model, { cmd }); }
+  // Dedo ao vivo: "d X Y" aperta, "m X Y" move, "u X Y" solta, "w X Y DX DY" rola, em pontos da tela. "p" e "q" apertam com dois dedos (engine/touch.c).
+  touch(list, model) { const ok = list.filter((t) => /^(?:[dmupq]( -?\d+(\.\d+)?){2}|w( -?\d+(\.\d+)?){4})$/.test(t)); if (ok.length) this.to(model, { toque: ok }); }
 }

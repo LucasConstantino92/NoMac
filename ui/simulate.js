@@ -1,7 +1,8 @@
 // O que chega de fora para o app: notificação, link, localização, Face ID, pouca memória. E as falhas, com a linha do código.
 const $ = (id) => document.getElementById(id);
+const SCALE = [82, 88, 94, 100, 112, 124, 135, 165, 194, 235, 276, 312];      // corpo do texto do iOS: 14 a 53 pontos, com 17 no padrão
 export function createSimulator({ api, tr, el, attempt, state, openFile, showPanel, askAssistant }) {
-  const box = $('simular'), keep = JSON.parse(localStorage.getItem('simular') ?? '{}'); let places = [], crashes = [], open = null, seen = null, version = 0;
+  const box = $('simular'), keep = JSON.parse(localStorage.getItem('simular') ?? '{}'); let letters = [], hand = null, places = [], camera = null, crashes = [], open = null, seen = null, version = 0;
   const say = (text, bad) => { const p = $('sim-estado'); p.textContent = text; p.className = bad ? 'erro' : ''; };
   const act = (fn, ok) => async (e) => { e?.preventDefault(); try { await fn(e); say(ok ? tr(ok) : ''); } catch (x) { say(tr(x.message), true); } };
   const field = (id, label, more = {}) => { const l = el('label', '', tr(label)), i = Object.assign(el(more.rows ? 'textarea' : 'input'), { id: `sim-${id}`, spellcheck: false, value: keep[id] ?? '', ...more }); i.oninput = () => { keep[id] = i.value; localStorage.setItem('simular', JSON.stringify(keep)); }; l.append(i); return l; };
@@ -24,12 +25,30 @@ export function createSimulator({ api, tr, el, attempt, state, openFile, showPan
     const gpx = Object.assign(el('input'), { type: 'file', accept: '.gpx' }), follow = button('Seguir GPX'); follow.type = 'button'; follow.onclick = () => gpx.click();
     gpx.onchange = act(async () => { const text = await gpx.files[0].text(); gpx.value = ''; const r = await api('sim/route', { gpx: text }); place(r.place, r.move); }, 'Seguindo o trajeto');
     moves.append(follow, button('Ir', true)); loc.append(chips, pos, moves); loc.onsubmit = (e) => go(v('lat'), v('lon'))(e);
+    const cam = part('Câmera'), what = el('p', 'fraco', camera ?? tr('Paisagem de exemplo')), shots = el('div', 'pe'), use = button('Escolher foto ou vídeo', true), back = button('Tirar'); use.type = back.type = 'button';
+    const swap = (reset) => async () => { use.disabled = true; if (!reset) say(tr('Preparando a câmera…')); try { const r = await api('camera', { reset }); if (!('name' in r)) return say(''); camera = r.name; what.textContent = camera ?? tr('Paisagem de exemplo'); say(tr('Pronto. Abra a câmera de novo no app.')); } catch (e) { say(tr(e.message), true); } finally { use.disabled = false; } };
+    use.onclick = swap(false); back.onclick = swap(true); shots.append(back, use); cam.append(what, shots);
+    const now = { rede: 'normal', letra: 'L', ...state().ajuste }, set = (patch, ok) => act(() => api('sim/adjust', patch), ok)();
+    const pickOne = (id, label, items, on) => { const l = el('label', '', tr(label)), s = el('select'); s.id = `sim-${id}`; for (const [k, t] of items) s.append(new Option(tr(t), k, false, k === now[id])); s.onchange = () => on(s.value); l.append(s); return l; };
+    const net = part('Internet'); net.append(pickOne('rede', 'Como está a internet do iPhone', [['normal', 'Normal'], ['lenta', 'Lenta, como 3G'], ['pessima', 'Muito ruim'], ['sem', 'Sem internet']], (rede) => set({ rede }, rede === 'normal' ? 'Internet normal' : 'Internet do iPhone mudada')), el('p', 'fraco', tr('Vale só para o iPhone. O que o app busca no seu próprio PC (localhost) não muda.')));
+    const read = part('Letra e acessibilidade'), size = (n) => `${n > 100 ? '+' : ''}${n - 100}%`;
+    read.append(pickOne('letra', 'Tamanho da letra', letters.map((id, i) => [id, i === 3 ? 'Padrão do iPhone' : i > 6 ? tr('Acessibilidade {0}', size(SCALE[i])) : size(SCALE[i])]), (letra) => set({ letra }, 'Letra mudada')));
+    for (const [k, t] of [['negrito', 'Texto em negrito'], ['contraste', 'Aumentar contraste'], ['movimento', 'Reduzir movimento']]) { const l = el('label', 'marca'), c = el('input'); c.type = 'checkbox'; c.checked = !!now[k]; c.onchange = () => set({ [k]: c.checked }, 'Ajuste mudado'); l.append(c, ` ${tr(t)}`); read.append(l); }
+    // O celularzinho acompanha: arraste nele, ou use os controles.
+    const move = part('Movimento'), pose = { frente: hand?.[0] ?? 0, girar: hand?.[1] ?? 0, lado: hand?.[2] ?? 0 }, stage = el('div', 'mao'), mini = el('div', 'aparelhinho'), bars = {}; let sent = 0, late = 0;
+    const sendPose = () => { clearTimeout(late); const wait = 33 - (Date.now() - sent); if (wait > 0) { late = setTimeout(sendPose, wait); return; } sent = Date.now(); hand = [pose.frente, pose.girar, pose.lado]; act(() => api('sim/hold', pose))(); };
+    const hold = (p, quiet) => { for (const [k, g] of Object.entries(p)) pose[k] = Math.round(((g + 180) % 360 + 360) % 360 - 180); for (const [k, i] of Object.entries(bars)) { i.value = pose[k]; i.nextSibling.textContent = `${pose[k]}°`; } mini.style.transform = `rotateX(${pose.frente}deg) rotateY(${pose.girar}deg) rotateZ(${pose.lado}deg)`; if (!quiet) sendPose(); };
+    mini.append(el('i')); stage.append(mini); stage.title = tr('Arraste para inclinar e girar'); stage.onpointerdown = (e) => { stage.setPointerCapture(e.pointerId); const { clientX: x, clientY: y } = e, { frente, girar } = pose; stage.onpointermove = (m) => hold({ frente: frente - (m.clientY - y), girar: girar + (m.clientX - x) }); stage.onpointerup = stage.onpointercancel = () => { stage.onpointermove = null; }; };
+    move.append(stage);
+    for (const [k, t] of [['frente', 'Frente e trás'], ['girar', 'Girar'], ['lado', 'Lados']]) { const l = el('label', 'grau'), i = Object.assign(el('input'), { type: 'range', min: -180, max: 180, id: `sim-${k}` }); i.oninput = () => hold({ [k]: +i.value }); bars[k] = i; l.append(el('span', '', tr(t)), i, el('output')); move.append(l); }
+    const poses = el('div', 'fichas'); for (const [t, frente, girar, lado] of [['Em pé', 0, 0, 0], ['Na mão', 45, 0, 0], ['Na mesa', 90, 0, 0], ['Virado para baixo', 90, 180, 0], ['Deitado', 0, 0, -90]]) { const b = button(t); b.type = 'button'; b.onclick = () => hold({ frente, girar, lado }); poses.append(b); }
+    const shake = button('Agitar'); shake.type = 'button'; shake.onclick = act(async () => { await api('sim/action', { what: 'agitar' }); mini.classList.remove('sacode'); void mini.offsetWidth; mini.classList.add('sacode'); }, 'Aparelho agitado'); poses.append(shake); move.append(poses, el('p', 'fraco', tr('Giroscópio, acelerômetro e magnetômetro do app acompanham.'))); hold({}, true);
     const other = part('Outros'), acts = el('div', 'fichas');
-    for (const [t, what, ok] of [['Rosto reconhecido', 'rosto', 'Face ID: rosto reconhecido'], ['Rosto errado', 'rosto-errado', 'Face ID: rosto não reconhecido'], ['Avisar pouca memória', 'memoria', 'Aviso de pouca memória enviado'], ['Agitar', 'agitar', 'Aparelho agitado']]) { const b = button(t); b.type = 'button'; b.onclick = act(() => api('sim/action', { what }), ok); acts.append(b); }
-    other.append(acts); const p = el('p'); p.id = 'sim-estado'; p.setAttribute('role', 'status'); box.replaceChildren(push, link, loc, other, p);
+    for (const [t, what, ok] of [['Rosto reconhecido', 'rosto', 'Face ID: rosto reconhecido'], ['Rosto errado', 'rosto-errado', 'Face ID: rosto não reconhecido'], ['Avisar pouca memória', 'memoria', 'Aviso de pouca memória enviado']]) { const b = button(t); b.type = 'button'; b.onclick = act(() => api('sim/action', { what }), ok); acts.append(b); }
+    other.append(acts, el('p', 'fraco', tr('Dois dedos na tela: segure Alt e arraste, ou use Ctrl com a roda do mouse.'))); const p = el('p'); p.id = 'sim-estado'; p.setAttribute('role', 'status'); box.replaceChildren(net, read, push, link, loc, move, cam, other, p);
   }
   $('abrir-simular').onclick = attempt(async () => {
-    const r = await api('sim'); places = r.places; build(); place(r.place, r.move); box.showPopover();
+    const r = await api('sim'); places = r.places; letters = r.letters; hand = r.posicao; camera = r.camera; build(); place(r.place, r.move); box.showPopover();
     const a = $('palco').getBoundingClientRect(), b = box.getBoundingClientRect(); box.style.left = `${Math.max(8, a.left - b.width - 8)}px`; box.style.top = `${Math.max(8, innerHeight - b.height - 12)}px`; $('sim-titulo').focus();
   });
 
@@ -51,5 +70,5 @@ export function createSimulator({ api, tr, el, attempt, state, openFile, showPan
     }));
   }
   document.querySelector('[data-painel=falhas]').addEventListener('click', attempt(load));
-  return { draw, update() { const f = state().falha ?? null; if (f === seen) return; seen = f; $('n-falhas').textContent = f ? '●' : ''; if (f) attempt(async () => { await load(); if (state().dep?.status !== 'parado') { const c = crashes.find((x) => x.arquivo === f); if (c && open?.arquivo !== f) await detail(c)(); showPanel('falhas'); } })(); } };
+  return { draw, update() { $('abrir-simular').classList.toggle('mudado', !!state().ajuste); const f = state().falha ?? null; if (f === seen) return; seen = f; $('n-falhas').textContent = f ? '●' : ''; if (f) attempt(async () => { await load(); if (state().dep?.status !== 'parado') { const c = crashes.find((x) => x.arquivo === f); if (c && open?.arquivo !== f) await detail(c)(); showPanel('falhas'); } })(); } };
 }

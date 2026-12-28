@@ -8,7 +8,7 @@ export const MOTOR_DIR = fileURLToPath(new URL('../engine', import.meta.url));
 export const DEVICES = [
   ['iphone17pro', 'iPhone 17 Pro', 0.137], ['iphone17promax', 'iPhone 17 Pro Max', 0.137], ['iphone17', 'iPhone 17', 0.137],
   ['iphoneair', 'iPhone Air', 0.137], ['iphone16pro', 'iPhone 16 Pro', 0.137], ['iphone15', 'iPhone 15', 0.137],
-  ['iphonese', 'iPhone SE', 0], ['ipadair11', 'iPad Air 11', 0.022],
+  ['iphonese', 'iPhone SE', 0], ['ipadair11', 'iPad Air 11', 0.022], ['ipadpro13', 'iPad Pro 13', 0.017],
 ];
 
 // O Linux que o NoMac cria só para ele. Sem ele, usa o Linux padrão da pessoa (instalações antigas).
@@ -84,10 +84,15 @@ export function createIsim(run = start, framed = startFramed) {
     // Memória, processador e travadas do app aberto (engine/measure.py).
     measure: (name, dir, stacks, { onLine }) => run('wsl.exe', wslArgs(['python3', 'measure.py', name, dir, stacks ? 'pilha' : 'sem'], MOTOR_DIR), { onLine, hold: true }),
     debug: (app, dir, { onLine }) => run('wsl.exe', wslArgs(['bash', 'debug/debug.sh', 'swift', app, dir], MOTOR_DIR), { onLine, hold: true }),
+    // Foto ou vídeo que a câmera do iPhone mostra; sem arquivo, volta a paisagem (engine/camera.py).
+    async camera(file) {
+      const r = await capture(run, 'wsl.exe', wslArgs(['python3', 'camera.py', file ?? '--padrao'], MOTOR_DIR), { timeout: 300000 });
+      if (r.code !== 0) throw new Error(r.out.split('\n').at(-1) || 'Não foi possível usar esse arquivo na câmera.');
+    },
     test: (project, { scheme, device, onLine }) =>
       build(['--testes', ...target(project), '-scheme', scheme, '--device', device, '--os', '26'], { dir: project.dir, onLine }),
-    device: (device, app, { onFrame, onLine, lang = 'pt', espera }) =>
-      framed('wsl.exe', wslArgs(['python3', 'agent.py', `--idioma=${lang}`, ...(espera ? ['--espera'] : []), device, ...(app ? [app] : [])], MOTOR_DIR),
+    device: (device, app, { onFrame, onLine, lang = 'pt', espera, extra, ajuste }) =>
+      framed('wsl.exe', wslArgs(['python3', 'agent.py', `--idioma=${lang}`, ...(espera ? ['--espera'] : []), ...(extra ? ['--extra'] : []), ...(ajuste ? [`--ajuste=${JSON.stringify(ajuste)}`] : []), device, ...(app ? [app] : [])], MOTOR_DIR),
         (kind, data) => (kind === 'F' ? onFrame(data) : data.toString().split('\n').filter(Boolean).forEach(onLine))),
   };
 }

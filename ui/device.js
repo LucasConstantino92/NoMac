@@ -1,5 +1,5 @@
 // O iPhone solto: uma janela só com o aparelho, sem quadro em volta.
-import { createPhone } from './iphone.js';
+import { BUTTON, createPhone, hasButton } from './iphone.js';
 import { guess, localize, setLang, tr } from '/strings.js';
 const $ = (id) => document.getElementById(id), token = location.hash.slice(1);
 async function api(path, body) {
@@ -9,23 +9,30 @@ async function api(path, body) {
 const quiet = (path, body) => api(path, body).catch(() => {});
 let state, devices, locked = false, night = false, top = false, drawn = false;
 const screen = $('tela'), box = $('aparelho');
-const { send, readScreen, photo } = createPhone({ screen, api, token, onShape: (ratio) => { quiet('phone/shape', { ratio }); measure(); }, onFrame: () => { if (!drawn) { drawn = true; render(); } } });
-const measure = () => box.style.setProperty('--lado', `${Math.min(box.clientWidth, box.clientHeight) - 16}px`);
+const { send, readScreen, photo, record } = createPhone({ screen, api, token, radius: () => devices.find(([id]) => id === state.modelo)?.[2], onShape: (ratio) => { quiet('phone/shape', { ratio }); measure(); }, onFrame: () => { if (!drawn) { drawn = true; render(); } } });
+const measure = () => {
+  const short = Math.min(box.clientWidth, box.clientHeight); box.classList.toggle('deitado', box.clientWidth > box.clientHeight);
+  box.style.setProperty('--lado', `${short - 16}px`); box.style.setProperty('--s', `${short / (1 + 2 * BUTTON.side)}px`);
+};
 new ResizeObserver(measure).observe(box);
 
 function render() {
   const { task, device, error, problems, project } = state, first = problems.find((p) => p.kind === 'error'), on = device === 'on' && drawn;
-  box.style.setProperty('--r', devices.find(([id]) => id === state.modelo)?.[2] ?? 0.137);
+  box.classList.toggle('tem-botao', hasButton(state.modelo)); box.style.setProperty('--r', devices.find(([id]) => id === state.modelo)?.[2] ?? 0.137);
   const failed = !task && project && error, text = task === 'building' ? `${tr(state.stage ?? 'Compilando')}…${on ? '' : `\n${tr('A primeira vez leva alguns minutos.')}`}` : failed ? `${tr(error)}${first ? `\n${first.name}:${first.line} ${first.message}` : ''}` : !on ? tr('Ligando o iPhone…') : '';
   $('aviso').textContent = text; $('aviso').className = `${on ? 'sobre' : ''} ${failed ? 'erro' : ''}`;
-  document.querySelectorAll('[data-cmd],#bloquear,#tema,#foto').forEach((b) => { b.disabled = !on; });
+  document.querySelectorAll('[data-cmd],#bloquear,#tema,#foto,#gravar').forEach((b) => { b.disabled = !on; });
   const name = (id, t) => { $(id).title = tr(t); $(id).ariaLabel = tr(t); };
+  if (filming && !on) filming.stop(); $('gravar').setAttribute('aria-pressed', !!filming); $('tamanhos').disabled = !on || !project || !!task; name('gravar', filming ? 'Parar a gravação' : 'Gravar um vídeo da tela');
   name('bloquear', locked ? 'Desbloquear' : 'Bloquear'); name('tema', night ? 'Claro' : 'Escuro'); $('topo').setAttribute('aria-pressed', top);
 }
 document.querySelectorAll('[data-cmd]').forEach((b) => { b.onclick = () => send(b.dataset.cmd); });
 $('bloquear').onclick = () => { locked = !locked; send(locked ? 'lock' : 'unlock'); render(); };
 $('tema').onclick = () => { night = !night; send(`appearance ${night ? 'dark' : 'light'}`); render(); };
 $('foto').onclick = () => photo(state.project?.name ?? 'iPhone');
+let filming = null;
+$('gravar').onclick = () => { if (filming) return filming.stop(); filming = record(state.project?.name ?? 'iPhone', () => { filming = null; render(); }); render(); };
+$('tamanhos').onclick = () => quiet('sizes/open', {});
 $('topo').onclick = () => { top = !top; quiet('phone/shape', { top }); render(); };
 $('fixar').onclick = () => quiet('solto', { on: false });
 $('fechar').onclick = () => quiet('terminal/off', {});

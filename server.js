@@ -1,7 +1,7 @@
 import http from 'node:http';
 import path from 'node:path';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { DEVICES } from './core/isim.js';
 import { create, TECHS } from './core/create.js';
@@ -19,9 +19,11 @@ import * as xcode from './core/xcode.js';
 import { argsFor, Assist, ASSISTANTS } from './core/assist.js';
 import { Conta } from './core/account.js';
 import { link, review } from './core/publish.js';
+import * as cloud from './core/cloud.js';
+import { news, PAGE } from './core/news.js';
 import { issue, report } from './core/report.js';
 import { Medidor } from './core/profiler.js';
-import { LUGARES, Simular } from './core/simulate.js';
+import { LETRAS, LUGARES, Simular } from './core/simulate.js';
 import { Ide } from './core/ide.js';
 import { Depurador } from './core/debugger.js';
 import { findMetro } from './core/metro.js';
@@ -230,10 +232,12 @@ export function createServer({ session, engine, store, shell, assist = new Assis
     'POST git/pull': async () => { await git.pull(dir()); return {}; },
     'POST git/push': async () => { await git.push(dir()); return {}; },
     'POST git/remote': async ({ url }) => { await git.remote(dir(), url); return {}; },
-    'GET sim': async () => ({ places: LUGARES, ...sim.view, crashes: (await engine.crashes('lista').catch(() => [])).map((c) => ({ ...c, texto: c.texto || session.reasons?.[c.arquivo] || '' })) }),
+    'GET sim': async () => ({ places: LUGARES, letters: LETRAS, posicao: session.posicao ?? null, camera: store.get?.('camera') ?? null, ...sim.view, crashes: (await engine.crashes('lista').catch(() => [])).map((c) => ({ ...c, texto: c.texto || session.reasons?.[c.arquivo] || '' })) }),
     'POST sim/push': async (b) => { await sim.push(b); return {}; },
     'POST sim/link': async ({ url }) => { await sim.link(url); return {}; },
     'POST sim/action': async ({ what }) => { await sim.action(what); return {}; },
+    'POST sim/adjust': async (b) => sim.adjust(b),
+    'POST sim/hold': async (b) => sim.hold(b),
     'POST sim/location': async (b) => sim.location(b),
     'POST sim/route': async (b) => sim.route(b),
     'POST sim/crash': async ({ file }) => { if (!/^[^/\\]+\.ips$/.test(file ?? '')) throw new Error('Relatório desconhecido.'); const c = await engine.crashes('ver', file, session.state.project?.dir ?? ''); return { ...c, texto: c.texto || session.reasons?.[file] || '' }; },
@@ -249,7 +253,30 @@ export function createServer({ session, engine, store, shell, assist = new Assis
     'POST dep/eval': async ({ frame, text }) => debug.evaluate(frame, text),
     'GET publish': async () => { dir(); const layout = await session.layout(); return review(session.state.project, { problems: session.state.problems, layout }); },
     'POST publish/link': async ({ id }) => { const url = link(id); if (!url) throw new Error('Página desconhecida.'); await shell.browse(url); return {}; },
-    'POST input': async ({ cmd, toque }) => { if (typeof cmd === 'string' && cmd.length < 5000) session.input(cmd); if (Array.isArray(toque) && toque.length < 200) session.touch(toque); return {}; },
+    'GET cloud': async () => { const p = own(); return cloud.plan(p, { remote: await git.status(p.dir).then((s) => s.remote, () => null) }); },
+    'POST cloud/file': async ({ scheme }) => { const p = own(); if (scheme && !p.schemes?.includes(scheme)) throw new Error('Esquema desconhecido.'); const r = await cloud.prepare(p, { scheme }); ide.saved(r.path); return r; },
+    'POST cloud/send': async () => { const p = own(); await shell.cloud(p.dir, await cloud.check(p)); return {}; },
+    'GET news': () => news({ version: VERSION, store }),
+    'POST news': async ({ hide }) => { if (hide) store.put?.('novidade', { ...store.get?.('novidade'), hidden: String(hide).slice(0, 20) }); else await shell.browse(PAGE); return {}; },
+    // Fotos de todos os aparelhos abertos, na pasta Imagens, uma por pedido.
+    'POST photos': async ({ model, png, at }) => {
+      const d = DEVICES.find(([id]) => id === model), b = Buffer.from(String(png ?? ''), 'base64'); if (!d) throw new Error('Aparelho desconhecido.');
+      if (b.toString('latin1', 1, 4) !== 'PNG' || !/^\d{4}-\d\d-\d\d \d\d\.\d\d\.\d\d$/.test(at ?? '')) throw new Error('Não foi possível salvar a foto.');
+      const to = path.join(shell.photos(), path.basename(dir())), name = `${d[1]} ${b.readUInt32BE(16)}x${b.readUInt32BE(20)} ${at}.png`;
+      await mkdir(to, { recursive: true }); await writeFile(path.join(to, name), b); return { name };
+    },
+    'POST photos/open': async () => { await shell.reveal(path.join(shell.photos(), path.basename(dir()))); return {}; },
+    'POST input': async ({ cmd, toque, model }) => { if (typeof cmd === 'string' && cmd.length < 5000) session.input(cmd, model); if (Array.isArray(toque) && toque.length < 200) session.touch(toque, model); return {}; },
+    'POST sizes': async ({ ids }) => {
+      if (!Array.isArray(ids) || !ids.every((i) => DEVICES.some(([id]) => id === i))) throw new Error('Aparelho desconhecido.');
+      session.tamanhos.pick(ids); store.put?.('tamanhos', ids); return {};
+    },
+    // Abre a janela já com os últimos escolhidos ou, na primeira vez, com o menor e o maior iPhone.
+    'POST sizes/open': async () => { if (!session.tamanhos.on.size) session.tamanhos.pick((store.get?.('tamanhos')?.length ? store.get('tamanhos') : ['iphonese', 'iphone17promax']).filter((id) => id !== session.model).slice(0, 4)); shell.sizes?.(); return {}; },
+    'POST camera': async ({ reset }) => {
+      const file = reset ? null : await shell.media(); if (!reset && !file) return {};
+      await engine.camera(file); store.put?.('camera', file ? path.basename(file) : null); return { name: file ? path.basename(file) : null };
+    },
   };
   const stream = (req, res, type) => {
     res.writeHead(200, { 'content-type': type, 'cache-control': 'no-store' });
@@ -272,7 +299,7 @@ export function createServer({ session, engine, store, shell, assist = new Assis
         if (!full.startsWith(root + path.sep)) return send(404, { error: 'Não encontrado.' });
         let data = await readFile(full).catch(() => null);
         // já entrega a página pintada, para não piscar com outra cor ao abrir
-        if (data && rel === 'index.html' && root === UI) data = data.toString().replace('<html ', `<html style="${css(pick(looks().theme, looks().themes, shell.dark?.() ?? true))}" `);
+        if (data && /^(index|sizes)\.html$/.test(rel) && root === UI) data = data.toString().replace('<html ', `<html style="${css(pick(looks().theme, looks().themes, shell.dark?.() ?? true))}" `);
         return data ? send(200, data, TYPES[path.extname(full)] ?? 'application/octet-stream') : send(404, { error: 'Não encontrado.' });
       }
       if (!same(req.headers['x-token'] ?? url.searchParams.get('token'))) return send(403, { error: 'Acesso negado.' });
@@ -287,10 +314,23 @@ export function createServer({ session, engine, store, shell, assist = new Assis
         res.flushHeaders();
         return on('frame', feed(session.tela, res));
       }
+      // Todos os tamanhos abertos numa conexão só: cada quadro leva na frente a posição do aparelho em DEVICES.
+      if (name === 'screens') {
+        const on = stream(req, res, 'application/octet-stream'), known = new Map();
+        res.flushHeaders();
+        const part = (tela, i) => feed(tela, { get writableNeedDrain() { return res.writableNeedDrain; }, write: (b) => res.write(Buffer.concat([Buffer.from([i]), b])), on: (e, fn) => res.on(e, fn) });
+        const meet = () => { for (const id of session.tamanhos.on.keys()) { const tela = session.tamanhos.tela(id); if (known.get(id)?.tela !== tela) known.set(id, { tela, push: part(tela, DEVICES.findIndex(([d]) => d === id)) }); } };
+        let main = null, model = null;
+        const own = (ys) => { if (model !== session.model || !main) { model = session.model; main = part(session.tela, DEVICES.findIndex(([d]) => d === model)); } if (ys) main(ys); };
+        if (session.model) own(); meet();
+        on('event', (e) => { if (e.type === 'state') meet(); }); on('frame', own);
+        for (const [id] of DEVICES) on(`frame:${id}`, (ys) => { meet(); known.get(id)?.push(ys); });
+        return;
+      }
       const handler = api[`${req.method} ${name}`];
       if (!handler) return send(404, { error: 'Não encontrado.' });
       const chunks = []; let size = 0;
-      for await (const c of req) { chunks.push(c); if ((size += c.length) > 5e6) return send(413, { error: 'Pedido grande demais.' }); }
+      for await (const c of req) { chunks.push(c); if ((size += c.length) > (name === 'photos' ? 40e6 : 5e6)) return send(413, { error: 'Pedido grande demais.' }); }
       let result;
       try { result = await handler(size ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}); }
       catch (e) { return send(400, { error: e.message }); }

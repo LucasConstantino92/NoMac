@@ -28,6 +28,9 @@ import { block, blocks, bridge, findMetro } from '../core/metro.js';
 import { metroPort, phones } from '../core/terminal.js';
 import { Conta, trusted } from '../core/account.js';
 import { link, review } from '../core/publish.js';
+import * as cloud from '../core/cloud.js';
+import { news, newer } from '../core/news.js';
+import { Simular } from '../core/simulate.js';
 import { check as layout } from '../core/layout.js';
 import { table } from '../ui/strings.js';
 
@@ -589,7 +592,7 @@ test('layout: acha o que está cortado, sob a câmera, sobreposto ou pequeno, e 
   assert.equal(layout('', 'iphone17pro')[0].level, 'voce');
 });
 test('publicar e conta: todo texto tem inglês e espanhol', async () => {
-  const src = (await Promise.all(['core/publish.js', 'core/layout.js', 'core/account.js'].map((f) => readFile(new URL(`../${f}`, import.meta.url), 'utf8')))).join('\n').replace(/^\s*(\/\/|import).*$/gm, '');
+  const src = (await Promise.all(['core/publish.js', 'core/layout.js', 'core/account.js', 'core/cloud.js'].map((f) => readFile(new URL(`../${f}`, import.meta.url), 'utf8')))).join('\n').replace(/^\s*(\/\/|import).*$/gm, '');
   const texts = [...src.matchAll(/'((?:[^'\\\n]|\\.)*)'/g)].map((m) => m[1]).filter((s) => /^[A-ZÉÍÁÀ][^<]*[a-zçãáéíóú}]\s.*[a-zç]/.test(s) || /[.!]$/.test(s) && / /.test(s));
   assert.ok(texts.length > 60); assert.deepEqual(texts.filter((s) => !table[s]), []);
 });
@@ -625,4 +628,52 @@ test('toque ao vivo: chega ao aparelho na ordem, e o que não é toque fica de f
   s.touch(['d 10.5 20', 'm 10 21.5', 'u 10 22', 'w 5 5 0 -30.2']);
   s.touch(['d 1', 'd 1 2\nx', 'home', 7, 'w 1 2']);
   assert.deepEqual(ph.made[0].sent, [{ toque: ['d 10.5 20', 'm 10 21.5', 'u 10 22', 'w 5 5 0 -30.2'] }]);
+});
+test('dois dedos e vários tamanhos: cada aparelho recebe o seu, o app novo vai para todos e tudo fecha junto', async () => {
+  const ph = phone(), s = new Session(createIsim(fake(built).run, ph.framed));
+  assert.throws(() => s.tamanhos.pick(['iphonese']), /Execute o app antes/);
+  await s.open(project); await s.launch({ device: 'iphone17' }); ph.made[0].onBlock('F', Buffer.from('png'));
+  s.tamanhos.pick(['iphonese', 'iphone17', 'ipadair11']);
+  assert.deepEqual(s.state.tamanhos.map((t) => t.id), ['iphonese', 'ipadair11']);
+  assert.ok(ph.made[1].args.includes('--extra')); assert.ok(!ph.made[0].args.includes('--extra'));
+  s.touch(['p 10 20', 'm 5 5', 'u 5 5'], 'iphonese'); s.input('home', 'iphone17'); s.input('home', 'nenhum');
+  assert.deepEqual([ph.made[0].sent, ph.made[1].sent, ph.made[2].sent], [[{ cmd: 'home' }], [{ toque: ['p 10 20', 'm 5 5', 'u 5 5'] }], []]);
+  const ys = []; s.on('frame:iphonese', (y) => ys.push(...y)); ph.made[1].onBlock('F', quadro(750, 1334, [[0, 'a']]));
+  assert.deepEqual([ys, s.state.tamanhos[0].on, s.tela.size === s.tamanhos.tela('iphonese').size], [[0], true, false]);
+  await s.launch({ device: 'iphone17' }); assert.ok(ph.made.slice(0, 3).every((p) => p.sent.at(-1).app));
+  s.tamanhos.pick(['ipadair11']); await tick(); assert.deepEqual(s.state.tamanhos.map((t) => t.id), ['ipadair11']);
+  assert.throws(() => s.tamanhos.pick(['iphonese', 'iphoneair', 'iphone15', 'ipadair11', 'iphone16pro']), /até quatro/);
+  await s.stop(); assert.deepEqual([s.state.tamanhos, s.state.device], [[], 'off']);
+});
+
+test('versão nova: compara por número, pergunta uma vez a cada 12 horas e respeita quem escondeu', async () => {
+  assert.deepEqual([newer('0.15.0', '0.14.7'), newer('0.9.0', '0.14.7'), newer('0.14.7', '0.14.7'), newer('nada', '0.14.7')], [true, false, false, false]);
+  const data = {}, store = { get: (k) => data[k], put: (k, v) => { data[k] = v; } }; let calls = 0;
+  const get = async () => { calls += 1; return { ok: true, json: async () => ({ tag_name: 'v0.15.0' }) }; }, ask = (now) => news({ version: '0.14.7', store, get, now });
+  assert.equal((await ask(1e12)).version, '0.15.0'); assert.equal((await ask(1e12 + 3600e3)).version, '0.15.0'); assert.equal(calls, 1);
+  data.novidade.hidden = '0.15.0'; assert.equal((await ask(1e12 + 13 * 3600e3)).version, null); assert.equal(calls, 2);
+  assert.equal((await news({ version: '0.14.7', store: {}, get: async () => { throw new Error('sem rede'); } })).version, null);
+});
+test('envio pela nuvem: cria o arquivo certo e nunca troca o que já existe', async (t) => {
+  const dir = await folder(t, { 'app.json': '{"expo":{"name":"A"}}' }), project = { dir, kind: 'expo' };
+  await assert.rejects(cloud.prepare(project), /identificador/);
+  await writeFile(path.join(dir, 'app.json'), '{"expo":{"name":"A","ios":{"bundleIdentifier":"br.com.loja.app"}}}');
+  await assert.rejects(cloud.check(project), /eas\.json/);
+  assert.equal((await cloud.prepare(project)).path, 'eas.json'); assert.deepEqual(await cloud.check(project), { git: false });
+  await assert.rejects(cloud.prepare(project), /já existe/);
+  assert.equal((await cloud.plan(project)).steps.find((s) => s.id === 'arquivo').done, true);
+  const rn = cloud.codemagic({ kind: 'react-native', id: 'br.com.loja.app', container: "Loja d'Ana.xcworkspace", scheme: 'Loja', pods: true, npm: 'npm ci' });
+  assert.match(rn, /--workspace 'ios\/Loja d'\\''Ana\.xcworkspace' --scheme 'Loja'/); assert.match(rn, /cd ios && pod install/); assert.match(rn, /bundle_identifier: "br\.com\.loja\.app"/);
+  assert.match(cloud.codemagic({ kind: 'flutter', id: 'a.b', container: 'Runner.xcworkspace', scheme: 'Runner', pods: true }), /flutter: stable[\s\S]*flutter build ipa/);
+});
+test('internet e letra: junta o que mudou, avisa todos os aparelhos e volta a nada no padrão', () => {
+  const said = [], session = { state: { device: 'on', ajuste: null }, adjust(a) { this.state.ajuste = a; said.push(a); } }, sim = new Simular(session);
+  sim.adjust({ rede: 'sem' }); sim.adjust({ letra: 'XXL' });
+  assert.deepEqual(said[1], { rede: 'sem', letra: 'XXL', negrito: false, contraste: false, movimento: false });
+  assert.throws(() => sim.adjust({ rede: '5g' })); sim.adjust({ rede: 'normal', letra: 'L' }); assert.equal(said.at(-1), null);
+});
+test('movimento: confere os graus, guarda como o iPhone está e manda para todos os aparelhos', () => {
+  const said = [], session = { state: { device: 'on' }, hold(p) { said.push(p); } }, sim = new Simular(session);
+  assert.deepEqual(sim.hold({ frente: 45, lado: -90 }), { posicao: [45, 0, -90] }); assert.deepEqual(said, [[45, 0, -90]]);
+  assert.throws(() => sim.hold({ girar: 'x' })); assert.throws(() => sim.hold({ frente: 200 }));
 });

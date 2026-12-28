@@ -462,3 +462,36 @@ __attribute__((constructor)) static void nm_fundoBotao(void) {
   }), "@@:");
   class_addMethod(b, @selector(setBackground:), imp_implementationWithBlock(^(id s, id f) { objc_setAssociatedObject(s, &k, f, OBJC_ASSOCIATION_COPY_NONATOMIC); }), "v@:@");
 }
+// UIView.recursiveDescription não existe no motor; o menu do React Native, que abre ao agitar, usa e derrubava o app
+static NSString *nm_descreve(UIView *v, NSUInteger nivel) {
+  NSMutableString *t = [NSMutableString stringWithFormat:@"%@%@", [@"" stringByPaddingToLength:nivel * 5 withString:@"   | " startingAtIndex:0], v];
+  for (UIView *f in v.subviews) [t appendFormat:@"\n%@", nm_descreve(f, nivel + 1)];
+  return t;
+}
+__attribute__((constructor)) static void nm_descricao(void) {
+  if (![UIView instancesRespondToSelector:NSSelectorFromString(@"recursiveDescription")])
+    class_addMethod(UIView.class, NSSelectorFromString(@"recursiveDescription"), imp_implementationWithBlock(^id(UIView *v) { return nm_descreve(v, 0); }), "@@:");
+}
+// o mesmo menu põe título e texto formatados no aviso por estes dois nomes; aqui fica só o texto
+__attribute__((constructor)) static void nm_avisoFormatado(void) {
+  Class a = UIAlertController.class;
+  if (![a instancesRespondToSelector:NSSelectorFromString(@"set_attributedTitle:")]) class_addMethod(a, NSSelectorFromString(@"set_attributedTitle:"), imp_implementationWithBlock(^(UIAlertController *c, NSAttributedString *t) { c.title = t.string; }), "v@:@");
+  if (![a instancesRespondToSelector:NSSelectorFromString(@"set_attributedMessage:")]) class_addMethod(a, NSSelectorFromString(@"set_attributedMessage:"), imp_implementationWithBlock(^(UIAlertController *c, NSAttributedString *t) { c.message = t.string; }), "v@:@");
+}
+// outros nomes internos do UIKit que o React Native usa: a cor de um botão do aviso (ActionSheetIOS), o assunto ao compartilhar e quem está com o teclado
+static void nm_guarda(Class c, NSString *nome) {
+  if (!c || [c instancesRespondToSelector:NSSelectorFromString(nome)]) return;
+  const void *k = NSSelectorFromString(nome); NSString *poe = [NSString stringWithFormat:@"set%@%@:", [nome substringToIndex:1].uppercaseString, [nome substringFromIndex:1]];
+  class_addMethod(c, NSSelectorFromString(nome), imp_implementationWithBlock(^id(id s) { return objc_getAssociatedObject(s, k); }), "@@:");
+  class_addMethod(c, NSSelectorFromString(poe), imp_implementationWithBlock(^(id s, id v) { objc_setAssociatedObject(s, k, v, OBJC_ASSOCIATION_RETAIN_NONATOMIC); }), "v@:@");
+}
+static UIView *nm_comTeclado(UIView *v) {
+  if (v.isFirstResponder) return v;
+  for (UIView *f in v.subviews) { UIView *r = nm_comTeclado(f); if (r) return r; }
+  return nil;
+}
+__attribute__((constructor)) static void nm_nomesInternos(void) {
+  nm_guarda(UIAlertAction.class, @"titleTextColor"); nm_guarda(NSClassFromString(@"UIActivityViewController"), @"subject");
+  if (![UIWindow instancesRespondToSelector:NSSelectorFromString(@"firstResponder")])
+    class_addMethod(UIWindow.class, NSSelectorFromString(@"firstResponder"), imp_implementationWithBlock(^id(UIWindow *w) { return nm_comTeclado(w); }), "@@:");
+}

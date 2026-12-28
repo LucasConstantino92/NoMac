@@ -49,6 +49,8 @@ def ajusta_swift(raiz):
         if f.endswith('.swift') and os.path.basename(f) != 'Package.swift':
             t = ler(f)
             n = re.sub(r'^((?:(?:public|final|open|internal|private|fileprivate) )*class \w+\s*:[^{]*\b(?:(?:SF|UI|PH|WK|MF|SK|AS)\w*(?:Delegate|DataSource|Providing)|FlutterPlugin)\b)', r'@MainActor \1', t, flags=re.M)
+            if re.search(r'\bfunc dealloc\(\)', n):      # sensors_plus: no motor este nome é o do fim do objeto
+                n = re.sub(r'\bdealloc\(\)', 'nomacFim()', re.sub(r'\bfunc dealloc\(\)', '@MainActor func dealloc()', n))
             if n != t:
                 grava(f, n)
             a = os.path.join(os.path.dirname(f), 'NoMacApoio.swift')

@@ -315,6 +315,7 @@ static void nf_present(id d, SEL s) {   static dispatch_queue_t fila; static dis
 }
 static void nf_diz(id c, SEL s, NSString *m) {
   NSRange r = [m rangeOfString:@"Dart VM service is listening on "]; NSString *arq = [NSBundle.mainBundle objectForInfoDictionaryKey:@"NoMacVivo"];
+  const char *extra = getenv("NOMAC_EXTRA"); if (arq && extra) arq = [arq stringByAppendingFormat:@".%s", extra];      // cada tamanho de iPhone tem o seu
   if (r.length) { if (arq) [[m substringFromIndex:NSMaxRange(r)] writeToFile:arq atomically:YES encoding:NSUTF8StringEncoding error:nil]; return; }
   NSLog(@"%@", m);
 }

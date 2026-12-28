@@ -24,6 +24,7 @@
   <button id="abrir-previa" class="com-projeto" aria-pressed="false" title="Ver as telas do arquivo aberto enquanto escreve" hidden>Prévia</button>
   <button id="ver-ia" class="com-projeto" aria-pressed="true" title="Mostrar ou esconder o assistente (Ctrl+I)">Assistente</button>
   <p id="status" role="status"></p>
+  <span id="novidade" hidden><button id="baixar-nova"></button><button id="esconder-nova" title="Não avisar desta versão">×</button></span>
   <button id="relatar" title="Contar um erro para quem faz o NoMac">Relatar problema</button>
   <button id="aparencia" title="Mudar as cores do NoMac">Tema</button>
   <select id="lingua" aria-label="Idioma" title="Idioma"></select>
@@ -130,7 +131,7 @@
     <div id="previa" hidden><div class="barra"><b></b><button id="previa-tema">Escuro</button><button id="previa-fechar">Voltar ao iPhone</button></div><section></section></div>
     <div class="barra" id="controles">
       <button data-cmd="home">Início</button><button id="bloquear">Bloquear</button>
-      <button data-cmd="rotate left">Girar</button><button id="tema">Escuro</button><button id="foto">Foto</button><button id="abrir-simular" title="Notificação, link, localização, Face ID e memória">Simular</button>
+      <button data-cmd="rotate left">Girar</button><button id="tema">Escuro</button><button id="foto">Foto</button><button id="gravar" title="Gravar um vídeo da tela">Gravar</button><button id="tamanhos" title="Ver o app em vários tamanhos de iPhone lado a lado">Tamanhos</button><button id="abrir-simular" title="Notificação, link, localização, câmera, Face ID e memória">Simular</button>
     </div>
     <button id="no-iphone" hidden>Abrir no meu iPhone</button>
     <label class="opcao" id="opcao-salvar"><input type="checkbox" id="ao-salvar" checked> Executar ao salvar</label>

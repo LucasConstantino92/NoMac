@@ -6,7 +6,10 @@ Saída: blocos [tipo: 1 byte][tamanho: 4 bytes][conteúdo], com tipo F (quadro, 
 """
 import hashlib, json, mmap, os, plistlib, select, shutil, struct, subprocess, sys, tempfile, threading, time
 
+import camera
 import fonts
+import motion
+import net
 import screens
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
@@ -23,6 +26,15 @@ def send(kind, data):
 
 def log(text):
     send(b'L', text.encode())
+
+
+def marca(*fontes):
+    """Muda quando a fonte ou o motor muda."""
+    conta = hashlib.sha256(os.path.realpath(ISIM).encode())
+    for fonte in fontes:
+        with open(os.path.join(AQUI, fonte), 'rb') as f:
+            conta.update(f.read())
+    return conta.hexdigest()[:12]
 
 
 def biblioteca(fonte, nome, *mais):
@@ -64,6 +76,8 @@ class SemToque:
 
 def main():
     idioma = next((a[9:] for a in sys.argv[1:] if a.startswith('--idioma=')), 'pt')
+    extra = '--extra' in sys.argv      # aparelho ao lado do principal (core/sizes.js): começa limpo e não deixa nada para trás
+    ajuste = json.loads(next((a[9:] for a in sys.argv[1:] if a.startswith('--ajuste=')), '{}'))
     device, first_app = ([a for a in sys.argv[1:] if not a.startswith('--')] + [''])[:2]      # sem app: liga só o iPhone
     lingua, regiao, relogio = {'en': ('en-US', 'en_US', '12'), 'es': ('es-ES', 'es_ES', '24')}.get(idioma, ('pt-BR', 'pt_BR', '24'))
     try:
@@ -75,11 +89,16 @@ def main():
     os.mkfifo(fifo)
     env = dict(os.environ, ISIM_SHOT_SCALE='2', ISIM_LANGUAGES=lingua, ISIM_LOCALE=regiao, ISIM_HOUR_CYCLE=relogio, ISIM_NO_HANG_WATCHDOG='1',      # parado no depurador não é travado
                ISIM_DATA=os.environ.get('NOMAC_DADOS', os.path.expanduser('~/.local/share/nomac')))
+    if extra:
+        pasta = os.path.expanduser('~/.local/share/nomac/tamanhos')
+        for velha in os.listdir(pasta) if os.path.isdir(pasta) else []:      # de um aparelho que não terminou direito
+            if not os.path.exists('/proc/' + velha.rsplit('-', 1)[-1]):
+                shutil.rmtree(f'{pasta}/{velha}', ignore_errors=True)
+        env.update(ISIM_DATA=f'{pasta}/{os.path.basename(device)}-{os.getpid()}', NOMAC_EXTRA=os.path.basename(device))
+        os.makedirs(env['ISIM_DATA'])
     env.update(fonts.arruma())
     env['PATH'] = env.get('PATH', '/usr/bin:/bin') + ':' + os.path.expanduser('~/.local/share/nomac/midia/bin')      # media.sh
-    # A câmera mostra uma paisagem; para usar outra imagem ou vídeo, ponha a sua em ~/.local/share/nomac/camera.jpg (ou .png, .mp4).
-    minhas = [f"{env['ISIM_DATA']}/camera.{x}" for x in ('jpg', 'png', 'mp4')]
-    env.setdefault('ISIM_CAMERA', next(filter(os.path.isfile, minhas), os.path.join(AQUI, 'camera.jpg')))
+    env.setdefault('ISIM_CAMERA', camera.atual())
     # Correções do motor para React Native: texto em várias linhas de execução e emoji (ver rn/env.sh).
     fix = next((p for p in map(os.path.expanduser, ('~/.local/share/nomac/rn/compat/nomac_trava.so', '~/.local/share/nomac/flutter/apoio/compat/nomac_trava.so')) if os.path.isfile(p)), '')
     permite = os.path.expanduser('~/.local/share/nomac/depurador/permite.so')      # deixa medir e depurar os apps
@@ -97,6 +116,19 @@ def main():
         os.mkfifo(tela)
         env.update(NOMAC_TOQUE=toque, NOMAC_TELA=tela, SDL_VIDEODRIVER='offscreen', SDL_VIDEO_DRIVER='offscreen', ISIM_CHROME='0', ISIM_MUTE='1')
         env.pop('ISIM_ZOOM', None)
+    rede = None
+    freio = biblioteca('net.c', 'rede', '-ldl', '-lpthread')
+    if freio:
+        pre.append(freio)
+        rede = net.Rede(tmp + '/rede')
+        env['NOMAC_REDE'] = tmp + '/rede'
+    movimento = motion.Movimento(tmp + '/movimento')
+    env['NOMAC_MOVIMENTO'] = tmp + '/movimento'
+    sensores = os.path.expanduser('~/.local/share/nomac/movimento/' + marca('motion/CoreMotion.swift', 'motion/Extras.swift', 'motion/motion.sh') + '/libswiftCoreMotion.dylib')
+    desvio = biblioteca('motion/motion.c', 'movimento', '-ldl', '-fno-delete-null-pointer-checks')
+    if desvio:
+        pre.append(desvio)
+        env['NOMAC_COREMOTION'] = sensores
     if pre:
         env['LD_PRELOAD'] = ':'.join(pre)
     flag = env['ISIM_DATA'] + '/depurar-espera'      # existe enquanto o app deve esperar o depurador (engine/debug/wait.c)
@@ -112,6 +144,31 @@ def main():
         busy_until[0] = time.time() + 1.5
         os.write(control, (text.replace('\n', ' ') + '\n').encode())
 
+    def ajusta(novo, avisa=True):
+        """Internet e acessibilidade (core/simulate.js). Os Ajustes do iPhone ficam neste arquivo; cada app lê de novo quando algum muda pelo aparelho."""
+        if rede:
+            rede.muda(novo.get('rede', 'normal'))
+        arquivo = env['ISIM_DATA'] + '/Library/Preferences/.GlobalPreferences.plist'
+        try:
+            with open(arquivo, 'rb') as f:
+                antes = plistlib.load(f)
+        except (OSError, plistlib.InvalidFileException, ValueError):
+            antes = {}
+        letra = novo.get('letra', 'L')
+        quer = {'ISIMContentSizeCategory': f'UICTContentSizeCategory{letra}' if letra != 'L' else None, 'ISIMBoldText': novo.get('negrito'),
+                'ISIMIncreaseContrast': novo.get('contraste'), 'ISIMReduceMotion': novo.get('movimento')}
+        depois = {**{k: v for k, v in antes.items() if k not in quer}, **{k: v for k, v in quer.items() if v}}
+        if depois == antes:
+            return
+        os.makedirs(os.path.dirname(arquivo), exist_ok=True)
+        with open(arquivo + '.novo', 'wb') as f:
+            plistlib.dump(depois, f)
+        os.replace(arquivo + '.novo', arquivo)
+        if avisa:
+            command('contrast ' + ('on' if novo.get('contraste') else 'off'))
+
+    ajusta(ajuste, avisa=False)
+    movimento.vai(*ajuste.get('posicao', ()))
     sem_toque = SemToque(command)
 
     def tocar(eventos):
@@ -130,15 +187,15 @@ def main():
         for f in partes:
             try:
                 with open(f, 'rb') as b, mmap.mmap(b.fileno(), 0, access=mmap.ACCESS_READ) as m:
-                    if m.find(f'/{framework}.framework/{framework}\0'.encode(), 0, 1 << 20) >= 0:      # o que ele carrega fica no começo
+                    if any(m.find(c.encode(), 0, 1 << 20) >= 0 for c in (f'/{framework}.framework/{framework}\0', f'/libswift{framework}.dylib\0')):      # o que ele carrega fica no começo
                         return True
             except (OSError, ValueError):
                 pass
         return False
 
-    def prepara(script):
+    def prepara(script, *mais):
         try:
-            p = subprocess.Popen(['bash', os.path.join(AQUI, script)], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+            p = subprocess.Popen(['bash', os.path.join(AQUI, script), *mais], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
             for linha in p.stdout:
                 log(linha.rstrip())
             p.wait()
@@ -151,6 +208,8 @@ def main():
             prepara('web.sh')
         if usa(app, 'AVFoundation') or usa(app, 'AVKit'):
             prepara('media.sh')
+        if desvio and not os.path.isfile(sensores) and usa(app, 'CoreMotion'):
+            prepara('motion/motion.sh', sensores)
 
     def install(app):
         extras(app)
@@ -221,6 +280,10 @@ def main():
                     tocar(msg['toque'])
                 elif 'app' in msg:
                     open_app(msg['app'], msg.get('espera'))
+                elif 'ajuste' in msg:
+                    ajusta(msg['ajuste'])
+                elif 'posicao' in msg:
+                    movimento.vai(*msg['posicao'])
                 elif 'layout' in msg:
                     threading.Thread(target=le_tela, daemon=True).start()
                 elif 'push' in msg:
@@ -232,6 +295,8 @@ def main():
                         json.dump(msg['push'], f, ensure_ascii=False)
                     command(f'push {open_bundle[0]} {name}')
                 else:
+                    if msg['cmd'] == 'shake':
+                        movimento.sacudir()
                     command(msg['cmd'])
             except Exception as e:
                 log(f'Pedido ignorado: {e}')
@@ -289,6 +354,8 @@ def main():
             except subprocess.TimeoutExpired:
                 phone.kill()
         shutil.rmtree(tmp, ignore_errors=True)
+        if extra:
+            shutil.rmtree(env['ISIM_DATA'], ignore_errors=True)
     os._exit(0 if phone.returncode in (0, -15) else 1)
 
 

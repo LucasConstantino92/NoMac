@@ -8,7 +8,8 @@ import { createSettings } from './settings.js';
 import { createPreview } from './preview.js';
 import { createPerf } from './performance.js';
 import { createSimulator } from './simulate.js';
-import { createPhone } from './iphone.js';
+import { createPhone, hasButton } from './iphone.js';
+import { createCloud } from './cloud.js';
 import { createNewApp } from './create.js';
 import { LANGS, current as lang, guess, localize, setLang, tr } from '/strings.js';
 const $ = (id) => document.getElementById(id);
@@ -169,7 +170,7 @@ async function enterProject() {
   tabs.clear(); current = null; editor.setModel(null); renderTabs(); filesUi.reset();
   $('scheme').replaceChildren(...(state.project.schemes ?? []).map((s) => new Option(s, s)));
   $('scheme').hidden = !state.project.schemes?.length;
-  await loadTree(); pub = null; checkPublish(); debug.reset(); git?.reset(); preview?.reset();
+  await loadTree(); pub = null; cloud.reset(); checkPublish(); debug.reset(); git?.reset(); preview?.reset();
   const flat = (l) => l.flatMap((i) => (i.children ? flat(i.children) : [i.path]));
   const first = state.project.kind === 'flutter' ? 'lib/main.dart' : state.project.live ? flat(tree).find((p) => /^(src\/)?(App|app\/(\(tabs\)\/)?index)\.[jt]sx?$/.test(p)) : flat(tree).find((p) => p.endsWith('ContentView.swift')) ?? flat(tree).find((p) => p.endsWith('.swift'));
   if (first && flat(tree).includes(first)) await openFile(first);
@@ -177,13 +178,21 @@ async function enterProject() {
 
 /* ---------- iPhone ---------- */
 const screen = $('tela');
-const { send, readScreen, photo } = createPhone({ screen, api, token, onShape: (r) => $('aparelho').style.setProperty('--razao', r) });
+const { send, readScreen, photo, record } = createPhone({ screen, api, token, radius: () => devices.find(([id]) => id === state.modelo)?.[2], onShape: (r) => { $('aparelho').style.setProperty('--razao', r); $('aparelho').classList.toggle('deitado', r > 1); } });
 let locked = false, night = false;
 all('[data-cmd]').forEach((b) => { b.onclick = () => send(b.dataset.cmd); });
 $('bloquear').onclick = () => { locked = !locked; send(locked ? 'lock' : 'unlock'); render(); };
 $('tema').onclick = () => { night = !night; send(`appearance ${night ? 'dark' : 'light'}`); render(); };
 click('no-iphone', async () => { await api('celular', { on: true }); $('celular').showModal(); }); click('celular-parar', () => api('celular', { on: false })); $('celular-fechar').onclick = () => $('celular').close();
 $('foto').onclick = () => photo(state.project?.name ?? 'iPhone');
+let filming = null, filmClock = null;
+function film() {
+  if (filming) return filming.stop();
+  const t0 = Date.now(), tell = () => { const s = Math.floor((Date.now() - t0) / 1000); $('gravar').textContent = `${tr('Parar')} ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+  filming = record(state.project?.name ?? 'iPhone', () => { clearInterval(filmClock); filming = null; $('gravar').textContent = tr('Gravar'); $('gravar').classList.remove('gravando'); });
+  $('gravar').classList.add('gravando'); tell(); filmClock = setInterval(tell, 500);
+}
+$('gravar').onclick = film; click('tamanhos', () => api('sizes/open', {}));
 
 /* ---------- Painel ---------- */
 let panel = 'problemas';
@@ -208,6 +217,7 @@ let pub = null, pubError = null;
 const say = ([t, ...parts]) => tr(t, ...parts.map((p) => (Array.isArray(p) ? say(p) : p)));
 const LEVEL = { falta: 'Falta', rever: 'Revisar', voce: 'Com você' };
 const checkPublish = async () => { try { pub = await api('publish'); pubError = null; } catch (e) { pubError = e.message; } renderPublish(); };
+const cloud = createCloud({ api, tr, say, el, attempt, openFile: (...a) => openFile(...a), reloadFiles: () => loadTree(), scheme: () => $('scheme').value, showPanel: () => $('ver-git').click(), redraw: () => renderPublish() });
 const fixText = (list) => `${tr('Corrija para o app ser aceito na App Store. Se precisar de algo que só eu sei, pergunte em vez de inventar.')}\n${list.map((i) => `- ${say(i.title)}. ${say(i.why)}${i.key ? ` (${i.key})` : ''}${i.file ? ` [${i.file}${i.line ? `:${i.line}` : ''}]` : ''}`).join('\n')}`;
 const askFix = (list) => attempt(async () => { document.body.classList.add('com-ia'); renderIa(); await askIa(fixText(list)); });
 function renderPublish() {
@@ -225,6 +235,7 @@ function renderPublish() {
     if (i.file) add(`${i.file.split('/').pop()}${i.line ? `:${i.line}` : ''}`, attempt(() => openFile(i.file, i.line ?? 1, 1)));
     if (i.fix && ai) { add(tr('Corrigir com o {0}', ai), askFix([i])); side.lastChild.disabled = ia.busy; }
     if (i.link) add(tr('Ver a regra'), attempt(() => api('publish/link', { id: i.link })));
+    if (i.cloud) { add(tr(cloud.open ? 'Fechar' : 'Ver os passos'), cloud.toggle); const steps = cloud.draw(); if (steps) mid.append(steps); }
     r.append(el('i', i.level, tr(LEVEL[i.level])), mid, side); return r;
   }));
   if (good.length) { const r = el('div', 'pub'), mid = el('div'); mid.append(el('p', '', good.map((i) => say(i.title)).join(' · '))); r.append(el('i', 'ok', tr('Certo')), mid); box.append(r); }
@@ -254,7 +265,8 @@ function render() {
   $('power').textContent = device === 'off' ? tr('Ligar iPhone') : tr('Desligar iPhone');
   $('power').title = device === 'off' ? tr('Ligar o iPhone sem abrir um app') : tr('Desligar o iPhone');
   $('so-iphone').disabled = $('power').disabled;
-  $('aparelho').hidden = device !== 'on';
+  $('aparelho').classList.toggle('tem-botao', hasButton(state.modelo)); $('aparelho').hidden = device !== 'on'; $('gravar').disabled = device !== 'on'; $('tamanhos').disabled = device !== 'on' || !p?.runnable || !!task;
+  if (filming && device !== 'on') filming.stop();
   $('aparelho').style.setProperty('--r', devices.find(([id]) => id === $('device').value)?.[2] ?? 0);
   $('aviso').textContent = device === 'on' ? '' : device === 'starting' ? tr('Ligando o iPhone…') : task === 'building' ? `${tr(state.stage ?? 'Compilando')}…`
     : !p ? '' : !p.runnable ? tr('Este tipo de projeto ainda não roda aqui.') : errors ? tr('Corrija os erros e execute de novo.') : p.live ? tr('Clique em Executar. A primeira vez leva alguns minutos; depois, cada arquivo salvo aparece na hora.') : tr('Clique em Executar para abrir o app aqui.');
@@ -586,6 +598,7 @@ attempt(async () => {
     render();
   };
   readScreen();
+  api('news').then(({ version: v }) => { if (!v) return; $('baixar-nova').textContent = tr('NoMac {0} disponível', v); $('baixar-nova').title = tr('Abrir a página para baixar'); $('novidade').hidden = false; $('baixar-nova').onclick = () => api('news', {}); $('esconder-nova').onclick = () => { $('novidade').hidden = true; api('news', { hide: v }); }; }, () => {});
   renderHome(); render();
   if (state.project) await enterProject();
   renderIa();

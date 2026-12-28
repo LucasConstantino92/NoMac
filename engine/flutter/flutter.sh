@@ -121,16 +121,21 @@ P
 # Mantém a cópia igual à pasta original e manda o Flutter trocar o código do app aberto. Termina quando a entrada fecha.
 vivo() {
   [ -d "$W/.dart_tool" ] || falha "Compile o app antes."
-  cd "$W" || exit 1; local L C
-  rm -f "$M/url" "$M/teclas"; mkfifo "$M/teclas"; exec 7<>"$M/teclas"
-  trap 'kill $L $C 2>/dev/null; pkill -P $L 2>/dev/null; kill -TERM -- -$$ 2>/dev/null' EXIT; trap 'exit 0' TERM INT HUP
+  cd "$W" || exit 1; local L C X
+  rm -f "$M"/url* "$M"/teclas*; mkfifo "$M/teclas"; exec 7<>"$M/teclas"
+  trap 'kill $L $C $X 2>/dev/null; pkill -P $L 2>/dev/null; kill -TERM -- -$$ 2>/dev/null' EXIT; trap 'exit 0' TERM INT HUP
   (while :; do      # o app escreve o endereço dele em $M/url cada vez que abre
     if [ -s "$M/url" ]; then
       u=$(cat "$M/url"); rm -f "$M/url"; echo "NOMAC-VM $u"
       "$FL" attach -d linux --debug-url "$u" --no-dds <&7 2>&1 | mapa | grep --line-buffered -E '^/|^Reloaded|^Restarted|[Ee]rror|flutter: '
     fi; sleep 0.5
   done) & L=$!
-  (while sleep 0.7; do m=$(copia -i --exclude=/ios --exclude=/pubspec.lock 2>/dev/null | grep -E '^(>f|\*del)' | grep -vE ' (test|\.vscode|\.idea)/'); [ -z "$m" ] || printf r >&7; done) & C=$!
+  # Os outros tamanhos de iPhone abertos ao lado: cada um tem o seu endereço (url.NOME) e recebe a mesma troca de código.
+  (while sleep 0.5; do for f in "$M"/url.*; do
+    [ -s "$f" ] || continue; n=${f##*/url.}; u=$(cat "$f"); rm -f "$f" "$M/teclas.$n"; mkfifo "$M/teclas.$n"
+    (exec 8<>"$M/teclas.$n"; "$FL" attach -d linux --debug-url "$u" --no-dds <&8 >/dev/null 2>&1; rm -f "$M/teclas.$n") &
+  done; done) & X=$!
+  (while sleep 0.7; do m=$(copia -i --exclude=/ios --exclude=/pubspec.lock 2>/dev/null | grep -E '^(>f|\*del)' | grep -vE ' (test|\.vscode|\.idea)/'); [ -z "$m" ] || { printf r >&7; for t in "$M"/teclas.*; do [ -p "$t" ] && printf r 1<>"$t"; done; }; done) & C=$!
   echo "NOMAC-VIVO"
   cat >/dev/null            # o NoMac fecha a entrada quando não precisa mais
 }

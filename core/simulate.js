@@ -1,6 +1,8 @@
 // Pedidos que um iPhone recebe de fora: notificação, link, localização, pouca memória, Face ID.
 export const LUGARES = [['São Paulo', -23.561414, -46.655881], ['Rio de Janeiro', -22.951916, -43.210487], ['Porto Alegre', -30.034647, -51.217658], ['Lisboa', 38.707751, -9.136592], ['Madrid', 40.416775, -3.70379], ['Nova York', 40.758, -73.9855], ['Cupertino', 37.334606, -122.009102], ['Tóquio', 35.658034, 139.701636]];
 const SPEED = { andar: 1.4, dirigir: 16.7 };          // metros por segundo
+export const LETRAS = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL', 'AccessibilityM', 'AccessibilityL', 'AccessibilityXL', 'AccessibilityXXL', 'AccessibilityXXXL'], REDES = ['normal', 'lenta', 'pessima', 'sem'];
+const PADRAO = { rede: 'normal', letra: 'L', negrito: false, contraste: false, movimento: false };
 const ACTIONS = { memoria: 'memorywarning', agitar: 'shake', rosto: 'biometry match', 'rosto-errado': 'biometry nomatch' };
 
 export function payload({ title, body, badge, data }) {
@@ -59,6 +61,19 @@ export class Simular {
     this.session.input(`openurl ${u}`); await this.check([[/no app (?:for|handles|registered)|openurl.*(?:no app|not handled|unhandled|failed)/i, 'Nenhum app do iPhone abre esse link.']]);
   }
   async action(what) { this.need(); if (!Object.hasOwn(ACTIONS, what)) throw new Error('Ação desconhecida.'); this.session.input(ACTIONS[what]); if (what.startsWith('rosto')) await this.check([[/no scan in progress/, 'O app não está pedindo o Face ID agora.']], 500); }
+  // Internet do iPhone, tamanho da letra e acessibilidade: o que não vier fica como estava.
+  adjust(patch) {
+    this.need(); const now = { ...PADRAO, ...this.session.state.ajuste };
+    for (const k of Object.keys(PADRAO)) if (patch[k] !== undefined) now[k] = typeof PADRAO[k] === 'boolean' ? !!patch[k] : patch[k];
+    if (!REDES.includes(now.rede) || !LETRAS.includes(now.letra)) throw new Error('Ação desconhecida.');
+    this.session.adjust(Object.keys(PADRAO).every((k) => now[k] === PADRAO[k]) ? null : now); return {};
+  }
+  // Inclinar, girar e virar o iPhone na mão, em graus a partir dele em pé.
+  hold({ frente = 0, girar = 0, lado = 0 }) {
+    this.need(); const p = [frente, girar, lado].map(Number);
+    if (!p.every((g) => Math.abs(g) <= 180)) throw new Error('Ação desconhecida.');
+    this.session.hold(p); return { posicao: p };
+  }
   // move: fica se deslocando a partir do ponto, como o "Freeway Drive" do Simulator da Apple.
   location({ lat, lon, move }) {
     this.need(); clearInterval(this.timer); this.move = null;

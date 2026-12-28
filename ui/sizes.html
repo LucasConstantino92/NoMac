@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><title>NoMac</title><link rel="stylesheet" href="/style.css"><link rel="icon" href="/icon.png">
+<style>
+#topo-tamanhos{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 12px;border-bottom:1px solid var(--linha);background:var(--lado)}
+#topo-tamanhos span{flex:1}.acoes{display:flex;gap:6px;margin-left:auto}#topo-tamanhos button[aria-pressed]{border-color:var(--linha)}#topo-tamanhos button[aria-pressed=true]{background:var(--sel)}
+#mesa{flex:1;min-height:0;display:flex;justify-content:safe center;align-items:safe center;gap:28px;padding:20px 24px;overflow:auto;background:var(--palco)}
+figure{margin:0;flex:none;display:grid;justify-items:center;gap:8px}
+figure .corpo{position:relative;padding:7px;background:#0b0c0d;box-shadow:0 0 0 1.5px #5d5f64,0 18px 40px #0007}figure .corpo:focus-within{box-shadow:0 0 0 2px var(--palco-tinta),0 18px 40px #0007}
+figure canvas{display:block;outline:none;touch-action:none;background:#000}
+figcaption{display:flex;align-items:center;gap:6px;color:var(--palco-tinta);font-size:12px}figcaption button{height:24px;padding:0 8px;font-size:12px}
+#falou{margin:0;padding:6px 12px;color:var(--erro)}#falou:empty{display:none}#falou.bom{color:var(--bom)}
+</style></head>
+<body>
+<div id="topo-tamanhos" role="toolbar" aria-label="Tamanhos"><span></span>
+  <div class="acoes"><button data-todos="home">Início</button><button data-todos="rotate left">Girar</button><button id="tema">Escuro</button>
+  <button id="fotos" title="Uma foto de cada aparelho, no tamanho que a App Store aceita">Fotos de todos</button></div></div>
+<p id="falou" role="alert"></p>
+<div id="mesa"></div>
+<script type="module" src="/sizes.js"></script>
+</body>
+</html>

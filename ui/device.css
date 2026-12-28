@@ -5,9 +5,15 @@
 .perto #botoes,#botoes:focus-within{opacity:1}
 #botoes i{width:1px;height:16px;margin:0 3px;background:#4a4c52}
 button{width:26px;height:26px;padding:0;border:0;border-radius:13px;background:transparent;color:inherit;display:grid;place-items:center;-webkit-app-region:no-drag}
-button:hover:not(:disabled){background:#3a3c42}button:disabled{opacity:.35}button[aria-pressed=true]{background:#3f6fd8}button:focus-visible{outline:2px solid #6ea2ff}
+button:hover:not(:disabled){background:#3a3c42}button:disabled{opacity:.35}button[aria-pressed=true]{background:#3f6fd8}#gravar[aria-pressed=true]{background:#d8443f}button:focus-visible{outline:2px solid #6ea2ff}
 svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
 #aparelho{--r:.137;position:absolute;inset:42px 2px 2px;padding:8px;background:#0b0c0d;border-radius:calc(var(--lado)*var(--r) + 8px);box-shadow:0 0 0 1.5px #5d5f64;-webkit-app-region:drag}
+/* iPhone SE: tela reta num corpo de cantos redondos, com borda larga em cima e embaixo e botão de início. --s é o lado menor da tela; medidas em ui/iphone.js. */
+#aparelho.tem-botao{padding:calc(var(--s)*.294) calc(var(--s)*.076);border-radius:calc(var(--s)*.17)}#aparelho.tem-botao.deitado{padding:calc(var(--s)*.076) calc(var(--s)*.294)}
+#aparelho.tem-botao::before,#aparelho.tem-botao::after{content:"";position:absolute;left:50%;transform:translate(-50%,-50%);pointer-events:none}
+#aparelho.tem-botao::before{top:calc(var(--s)*.147);width:calc(var(--s)*.15);height:calc(var(--s)*.02);border-radius:9px;background:#2b2d30}
+#aparelho.tem-botao::after{top:calc(100% - var(--s)*.147);width:calc(var(--s)*.187);height:calc(var(--s)*.187);border-radius:50%;background:#101113;box-shadow:inset 0 0 0 1.5px #3b3d42}
+#aparelho.tem-botao.deitado::before{top:50%;left:calc(var(--s)*.147);width:calc(var(--s)*.02);height:calc(var(--s)*.15)}#aparelho.tem-botao.deitado::after{top:50%;left:calc(100% - var(--s)*.147)}
 #tela{display:block;width:100%;height:100%;border-radius:calc(var(--lado)*var(--r));background:#000;cursor:default;touch-action:none;outline:none;-webkit-app-region:no-drag}
 #aviso{position:absolute;inset:auto 24px 50%;transform:translateY(50%);margin:0;text-align:center;color:#ececf0;white-space:pre-line;overflow-wrap:anywhere;pointer-events:none}#aviso:empty{display:none}
 #aviso.sobre{inset:auto 16px 28px;transform:none;padding:9px 12px;border-radius:14px;background:#1c1d20f2;font-size:12px}#aviso.erro{color:#ffb4ab}

@@ -1,5 +1,6 @@
 // Toque e tela ao vivo. O motor só aceita um dedo que aperta, anda e solta em separado quando tem janela; aqui ela existe, mas não aparece.
 // NOMAC_TOQUE: FIFO com um evento por linha, em pontos da tela: "d X Y" aperta, "m X Y" move, "u X Y" solta, "w X Y DX DY" rola.
+//   "p X Y" aperta com dois dedos, o segundo espelhado no centro da tela (pinça e giro); "q X Y" aperta com os dois andando juntos.
 // NOMAC_TELA: FIFO por onde sai cada quadro novo, só com as faixas que mudaram:
 //   [tamanho: 4][largura: 2][altura: 2][faixas: 2] e, por faixa, [y: 2][tamanho: 4][PNG], com o byte mais alto primeiro.
 // Só o aparelho cria janela; nos apps isto não faz nada.
@@ -24,6 +25,9 @@ typedef union {
 } Event;
 typedef struct { int x, y, w, h; } Rect;
 float SDL_GetWindowPixelDensity(void *win) { (void)win; const char *s = getenv("ISIM_SHOT_SCALE"); return s ? (float)atof(s) : 2; }
+static volatile uint16_t teclas;      // o motor pergunta por Alt e Shift quando o dedo aperta: é assim que ele cria o segundo dedo
+uint16_t SDL_GetModState(void) { return teclas; }
+enum { SHIFT = 1, ALT = 0x100 };
 enum { MOTION = 0x400, DOWN = 0x401, UP = 0x402, WHEEL = 0x403 };
 
 static void *le(void *arg) {
@@ -42,7 +46,10 @@ static void *le(void *arg) {
             e.motion.type = MOTION; e.motion.state = 1; e.motion.xrel = ax / passos; e.motion.yrel = ay / passos;
             for (int i = 1; i <= passos; i++) { e.motion.x = lx + ax * i / passos; e.motion.y = ly + ay * i / passos; if (i < passos) push(&e); }
         }
-        else if (kind == 'd' || kind == 'u') { e.button.type = kind == 'd' ? DOWN : UP; e.button.button = 1; e.button.down = kind == 'd'; e.button.clicks = 1; e.button.x = x; e.button.y = y; }
+        else if (strchr("dpqu", kind)) {
+            if (kind != 'u') teclas = kind == 'p' ? ALT : kind == 'q' ? ALT | SHIFT : 0;
+            e.button.type = kind == 'u' ? UP : DOWN; e.button.button = 1; e.button.down = kind != 'u'; e.button.clicks = 1; e.button.x = x; e.button.y = y;
+        }
         else if (kind == 'w' && k == 5) {      // o motor anda 30 pontos por passo; passo quebrado é rolagem contínua, como a de um trackpad
             e.wheel.type = WHEEL; e.wheel.x = -dx / 30; e.wheel.y = dy / 30 + 0.0001f; e.wheel.mouse_x = x; e.wheel.mouse_y = y;
         }

@@ -8,6 +8,7 @@ import { Session } from './core/session.js';
 import { createStore } from './core/store.js';
 import { dropBridge, setPath, writeBridge } from './core/terminal.js';
 import { createServer } from './server.js';
+import { BUTTON, hasButton } from './ui/iphone.js';
 import { complete, pick } from './ui/themes.js';
 
 let win = null, phone = null, origin, token, external = false, quitting = false;
@@ -20,6 +21,7 @@ const engine = createIsim();
 const session = new Session(engine);
 const shell = {
   pick: async (title) => (await dialog.showOpenDialog(win, { title, properties: ['openDirectory', 'createDirectory'] })).filePaths[0] ?? null,
+  media: async () => (await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'JPG, PNG, HEIC, MP4, MOV', extensions: ['jpg', 'jpeg', 'png', 'webp', 'heic', 'gif', 'mp4', 'mov', 'm4v', 'webm', 'mkv', 'avi'] }] })).filePaths[0] ?? null,
   reveal: (dir) => os.openPath(dir),
   trash: (file) => os.trashItem(file).catch(() => { throw new Error('Não foi possível mandar para a Lixeira. Nada foi apagado.'); }),
   browse: (url) => os.openExternal(url),
@@ -28,6 +30,13 @@ const shell = {
     const file = await find(who), [id, pkg] = { claude: ['Anthropic.ClaudeCode', '@anthropic-ai/claude-code'], codex: ['OpenAI.Codex', '@openai/codex'] }[who];
     const line = file ? `& '${file.replaceAll("'", "''")}' ${who === 'claude' ? 'auth login' : 'login'}` : `if (Get-Command winget -ErrorAction SilentlyContinue) { winget install --id ${id} -e --source winget } else { npm install -g ${pkg} }`;
     spawn('cmd.exe', ['/c', 'start', 'NoMac', 'powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-NoExit', '-EncodedCommand', Buffer.from(line, 'utf16le').toString('base64')], { cwd: app.getPath('home'), detached: true, stdio: 'ignore' }).unref();
+  },
+  photos: () => path.join(app.getPath('pictures'), 'NoMac'),
+  // O programa oficial da Expo, num terminal à vista: é nele que a pessoa entra nas contas dela. Sem Git, ele envia a pasta como está.
+  cloud: (dir, { git }) => {
+    const words = { pt: 'Falta o Node.js. Instale em https://nodejs.org e tente de novo.', en: 'Node.js is missing. Install it from https://nodejs.org and try again.', es: 'Falta Node.js. Instálalo desde https://nodejs.org e inténtalo de nuevo.' };
+    const line = `if (Get-Command npx -ErrorAction SilentlyContinue) { ${git ? '' : "$env:EAS_NO_VCS='1'; "}npx --yes eas-cli@latest build --platform ios --profile production --auto-submit } else { Write-Host '${words[session.lang] ?? words.en}' }`;
+    spawn('cmd.exe', ['/c', 'start', 'NoMac', 'powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-NoExit', '-EncodedCommand', Buffer.from(line, 'utf16le').toString('base64')], { cwd: dir, detached: true, stdio: 'ignore' }).unref();
   },
   home: path.join(process.env.LOCALAPPDATA ?? app.getPath('userData'), 'NoMac'),
   // Só a instalação do WSL precisa de administrador: o Windows mostra a pergunta dele. Devolve false se a pessoa recusar.
@@ -72,6 +81,10 @@ let ratio = 0.46;
 const area = () => screen.getDisplayMatching(phone?.getBounds() ?? win?.getBounds() ?? screen.getPrimaryDisplay().bounds).workArea;
 function fit() {
   const a = area(), long = Math.round(Math.min(Math.max(store.get('altura') ?? a.height * 0.82, 380), a.height - EDGE.h));
+  if (hasButton(session.model)) {      // o comprimento vale para o corpo inteiro, com as bordas largas
+    const thin = Math.min(ratio, 1 / ratio), body = (long + 16) * Math.min(1, (a.width - 4) / (long + 16)), short = body / (1 / thin + 2 * BUTTON.end) * (1 + 2 * BUTTON.side);
+    return ratio < 1 ? { width: Math.round(short) + 4, height: Math.round(body) + 44 } : { width: Math.round(body) + 4, height: Math.round(short) + 44 };
+  }
   let [w, h] = ratio < 1 ? [long * ratio, long] : [long, long / ratio];
   const k = Math.min(1, (a.width - EDGE.w) / w); w *= k; h *= k;
   return { width: Math.round(w) + EDGE.w, height: Math.round(h) + EDGE.h };
@@ -89,6 +102,17 @@ function openPhone() {
   guard(phone);
   phone.loadURL(`${origin}/device.html#${token}`);
 }
+// Vários tamanhos de iPhone lado a lado (ui/sizes.html). Fechar a janela desliga os que estão ao lado do principal.
+let sizes = null;
+function openSizes() {
+  if (sizes) { if (sizes.isMinimized()) sizes.restore(); sizes.focus(); return; }
+  const a = area(), width = Math.min(1180, a.width - 40), height = Math.min(860, a.height - 40);
+  sizes = new BrowserWindow({ width, height, minWidth: 520, minHeight: 420, show: false, title: 'NoMac', icon: path.join(here, 'icon.ico'), backgroundColor: look().fundo, webPreferences: { ...secure, partition: 'tamanhos' } });      // partição própria: o Chromium só abre seis conexões por vez em cada uma
+  sizes.once('ready-to-show', () => sizes?.show());
+  sizes.on('closed', () => { sizes = null; try { session.tamanhos.pick([]); } catch { /* já desligado */ } });
+  guard(sizes);
+  sizes.loadURL(`${origin}/sizes.html#${token}`);
+}
 let leave;
 function arrange(o = {}) {
   if (quitting || !origin) return;
@@ -97,6 +121,7 @@ function arrange(o = {}) {
   if (session.state.solto !== solto) session.set({ solto });
   if (solto && on && !phone) openPhone();
   else if (phone && (!solto || !on)) { phone.leaving = true; phone.close(); }
+  if (sizes && !on) sizes.close();
   if (o.focus) { const w = solto ? phone : win; if (w?.isMinimized()) w.restore(); w?.show(); }
   // aberto só pelo terminal: desligou o iPhone, o NoMac termina
   clearTimeout(leave);
@@ -104,7 +129,7 @@ function arrange(o = {}) {
 }
 session.on('event', (e) => { if (e.type === 'state' && store) arrange(); });
 Object.assign(shell, {
-  arrange,
+  arrange, sizes: openSizes,
   unsaved: () => win?.webContents.executeJavaScript('window.nomacUnsaved?.() ?? false').catch(() => false) ?? false,
   shape(b) {
     if (typeof b.top === 'boolean') { store.put('topo', b.top); phone?.setAlwaysOnTop(b.top); return; }

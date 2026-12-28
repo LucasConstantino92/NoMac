@@ -7,7 +7,8 @@ import { tree } from './files.js';
 // Níveis: falta (a Apple recusa ou o app fecha), rever (depende do caso), voce (só a pessoa pode fazer), ok.
 const RULES = 'https://developer.apple.com/app-store/review/guidelines/', HELP = 'https://developer.apple.com/help/app-store-connect/', NEWS = 'https://developer.apple.com/news/upcoming-requirements/', PLIST = 'https://developer.apple.com/documentation/bundleresources/information-property-list/';
 const LINKS = { privacidade: `${RULES}#5.1.1`, ia: `${RULES}#5.1.2`, login: `${RULES}#login-services`, compra: `${RULES}#in-app-purchase`, completo: `${RULES}#app-completeness`, minimo: `${RULES}#minimum-functionality`, novidades: NEWS, fotos: `${HELP}reference/screenshot-specifications/`,
-  conta: 'https://developer.apple.com/programs/enroll/', motivo: 'https://developer.apple.com/documentation/bundleresources/privacy-manifest-files', plist: PLIST, expo: 'https://docs.expo.dev/submit/ios/', ajuda: HELP };
+  conta: 'https://developer.apple.com/programs/enroll/', motivo: 'https://developer.apple.com/documentation/bundleresources/privacy-manifest-files', plist: PLIST, ajuda: HELP,
+  connect: 'https://appstoreconnect.apple.com/apps', chave: 'https://appstoreconnect.apple.com/access/integrations/api', 'expo-conta': 'https://expo.dev/signup', codemagic: 'https://codemagic.io/signup', 'codemagic-apps': 'https://codemagic.io/apps' };
 export const link = (id) => (Object.hasOwn(LINKS, id) ? LINKS[id] : null);
 
 const CODE = /\.(swift|m|mm|[cm]?[jt]sx?|dart)$/, ALSO = /(^|\/)(\.env[\w.]*|[\w.-]*config\.json|Podfile)$/, TEST = /(^|\/)(__tests__|__mocks__|test|tests|integration_test|scripts|e2e|\w*Tests)\/|\.(test|spec)\.|_test\.dart$|\.config\.[cm]?[jt]s$/;
@@ -149,10 +150,9 @@ export async function review(project, { problems = [], layout = [] } = {}) {
 
   add('voce', 'conta', 'Conta paga no Apple Developer Program', 'Sem ela não dá para enviar o app. A inscrição é feita no site da Apple.', { link: 'conta' });
   add('voce', 'politica', 'Página de política de privacidade', 'O endereço dela vai na App Store e também dentro do app.', { link: 'privacidade' });
-  add('voce', 'fotos', f.ipad ? 'Fotos do app para iPhone e para iPad' : 'Fotos do app', f.ipad ? 'As do iPhone 17 Pro você tira aqui, no botão Foto, já no tamanho aceito. O app também está marcado para iPad, então faltam as do iPad de 13 polegadas.' : 'Com o iPhone 17 Pro, o botão Foto do NoMac já salva no tamanho aceito.', { link: 'fotos' });
+  add('voce', 'fotos', f.ipad ? 'Fotos do app para iPhone e para iPad' : 'Fotos do app', f.ipad ? 'Em Tamanhos, ligue o iPhone 17 Pro Max e o iPad Pro 13 e clique em Fotos de todos. Elas já saem no tamanho aceito.' : 'Em Tamanhos, ligue o iPhone 17 Pro Max e clique em Fotos de todos. Elas já saem no tamanho aceito.', { link: 'fotos' });
   add('voce', 'ficha', 'Ficha na App Store: descrição, idade e dados coletados', seen.signup || social || seen.social ? 'O app tem login: mande também um usuário e uma senha de teste para quem vai avaliar.' : 'São perguntas respondidas no site App Store Connect.', { link: 'ajuda' });
-  add('voce', 'envio', 'Gerar a versão final e enviar', kind === 'expo' ? 'A Apple só aceita versão gerada no Xcode 26 ou mais novo, que só roda em Mac. O NoMac não gera essa versão. No Expo, o serviço EAS gera e envia pelo Windows: eas build e depois eas submit.'
-    : 'A Apple só aceita versão gerada no Xcode 26 ou mais novo, que só roda em Mac. O NoMac não gera essa versão: aqui você precisa de um Mac ou de um serviço que compile em um.', { link: kind === 'expo' ? 'expo' : 'novidades' });
+  add('voce', 'envio', 'Montar a versão final e enviar', 'A Apple só aceita app montado em um Mac. Sem ter um, um serviço na nuvem faz só essa parte, e o NoMac prepara tudo e mostra o caminho.', { cloud: true });
   const order = ['falta', 'rever', 'voce', 'ok'];
   return { items: items.sort((a, b) => order.indexOf(a.level) - order.indexOf(b.level)), ms: Date.now() - t0 };
 }
