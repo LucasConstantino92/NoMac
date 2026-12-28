@@ -6,13 +6,14 @@ import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { capture, start } from './exec.js';
 import { MOTOR_DIR, OWN, wslArgs } from './isim.js';
+import { installItunes } from './itunes.js';
 
 const UBUNTU = 'https://releases.ubuntu.com/26.04/';
 const HAND = { code: 3 };      // setup.sh: precisa de senha de administrador do Linux
 
-// Instala tudo o que falta neste computador: WSL, um Linux só do NoMac (sem senha), o motor, o Swift e, se pedido, o que Expo e Flutter usam.
+// Instala tudo o que falta neste computador: WSL, um Linux só do NoMac (sem senha), o motor, o Swift e, se pedido, o que Expo e Flutter usam e o iTunes.
 // Pode ser chamado de novo: cada etapa pula o que já existe. onStep recebe { step, pct, detail }.
-export async function setup(engine, { home, elevate, react = true, flutter = true, lang = 'pt', signal, run = start, get = fetch, onStep = () => {}, onLine = () => {} }) {
+export async function setup(engine, { home, elevate, react = true, flutter = true, itunes = false, lang = 'pt', signal, run = start, apple = installItunes, get = fetch, onStep = () => {}, onLine = () => {} }) {
   const stop = () => { if (signal?.aborted) throw new Error('Preparação cancelada.'); };
   const exec = async (args, onOut = onLine) => {
     stop();
@@ -77,5 +78,7 @@ export async function setup(engine, { home, elevate, react = true, flutter = tru
   }
   if (react) await script('react', 'rn/setup.sh', 'Não foi possível preparar o Expo. Tente de novo.');
   if (flutter) await script('flutter', 'flutter/flutter.sh', 'Não foi possível preparar o Flutter.', 'preparar');
+  // Por último e sem travar o resto: só o cabo precisa dele.
+  if (itunes) { stop(); onStep({ step: 'itunes' }); const ok = await apple({ run, signal, onLine }).catch(() => false); stop(); if (!ok) return { restart: false, itunes: false }; }
   return { restart: false };
 }

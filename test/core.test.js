@@ -12,6 +12,7 @@ import { ARCHS, create, TECHS, template } from '../core/create.js';
 import { address, share } from '../core/phone.js';
 import { check, complete, contrast, THEMES } from '../ui/themes.js';
 import { invent } from '../core/theme.js';
+import { installItunes } from '../core/itunes.js';
 import { setup } from '../core/setup.js';
 import { feed, Tela } from '../core/screen.js';
 import { Session } from '../core/session.js';
@@ -69,9 +70,9 @@ test('reconhece cada tipo de projeto', async (t) => {
 });
 
 test('ambiente sem WSL não fica pronto e explica o que falta', async () => {
-  const d = await diagnose(createIsim(fake(() => ({ code: 1, lines: ['não instalado'] })).run));
+  const d = await diagnose(createIsim(fake(() => ({ code: 1, lines: ['não instalado'] })).run), { apple: async () => false });
   assert.equal(d.ready, false);
-  assert.deepEqual(d.items.filter((i) => !i.ok).map((i) => i.id).filter((i) => !['ram', 'disk'].includes(i)), ['wsl', 'isim', 'tools']);
+  assert.deepEqual(d.items.filter((i) => !i.ok).map((i) => i.id).filter((i) => !['ram', 'disk'].includes(i)), ['wsl', 'isim', 'tools', 'itunes']);
 });
 
 test('preparar sem WSL pede permissão e avisa que precisa reiniciar', async () => {
@@ -86,6 +87,23 @@ test('preparar usa o Linux que já tem o motor e só instala o que foi pedido', 
   const f = fake((a) => ({ lines: a.includes('-q') ? ['Ubuntu'] : ['ok'] })), steps = [];
   const r = await setup(createIsim(f.run), { run: f.run, home: os.tmpdir(), elevate: () => assert.fail(), react: true, flutter: false, onStep: (s) => steps.push(s.step) });
   assert.deepEqual([r, steps], [{ restart: false }, ['wsl', 'tools', 'react']]);
+});
+
+test('iTunes: entra por último, não repete o que já existe e a falta dele não trava o resto', async () => {
+  const f = fake((a) => ({ lines: a.includes('-q') ? ['Ubuntu'] : ['ok'] })), steps = [], engine = createIsim(f.run);
+  const go = (ok) => setup(engine, { run: f.run, home: os.tmpdir(), elevate: () => assert.fail(), react: false, flutter: false, itunes: true, apple: async () => ok, onStep: (s) => steps.push(s.step) });
+  assert.deepEqual(await go(true), { restart: false }); assert.deepEqual(steps, ['wsl', 'tools', 'itunes']);
+  assert.deepEqual(await go(false), { restart: false, itunes: false });
+  assert.equal((await diagnose(engine, { apple: async () => false, mem: () => 16e9, disk: async () => ({ bavail: 1e9, bsize: 100 }) })).ready, true);
+  let has = false; const calls = [], live = async () => false;
+  const run = (cmd, args) => { calls.push([cmd, ...args]); if (cmd === 'winget') has = true; return { done: Promise.resolve({ code: cmd === 'sc.exe' && !has ? 1060 : 0 }), kill() {} }; };
+  assert.equal(await installItunes({ run, live, winget: async () => null }), false);
+  assert.equal(await installItunes({ run, live, winget: async () => 'winget' }), true);
+  assert.equal(await installItunes({ run, live, winget: () => assert.fail() }), true);
+  let killed = false; const c = new AbortController();
+  const slow = (cmd) => { if (cmd === 'sc.exe') return { done: Promise.resolve({ code: 1060 }), kill() {} }; let end; const done = new Promise((r) => { end = r; }); setTimeout(() => c.abort(), 5); return { done, kill() { killed = true; end({ code: -1 }); } }; };
+  assert.deepEqual([await installItunes({ run: slow, live, winget: async () => 'winget', signal: c.signal }), killed], [false, true]);
+  assert.deepEqual(calls.filter(([c]) => c === 'winget'), [['winget', 'install', '--id', 'Apple.iTunes', '-e', '--source', 'winget', '--disable-interactivity']]);
 });
 
 test('iPhone na rede: só passa quem leu o QR code', async () => {

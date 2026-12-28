@@ -80,12 +80,12 @@ export function createServer({ session, engine, store, shell, assist = new Assis
     if (preparing) return;
     preparing = new AbortController();
     store.setSetup?.(want);
-    const step = (patch) => session.set({ setup: { steps: ['wsl', 'linux', 'tools', ...(want.react ? ['react'] : []), ...(want.flutter ? ['flutter'] : [])], running: true, ...patch } });
+    const step = (patch) => session.set({ setup: { steps: ['wsl', 'linux', 'tools', ...(want.react ? ['react'] : []), ...(want.flutter ? ['flutter'] : []), ...(want.itunes ? ['itunes'] : [])], running: true, ...patch } });
     session.set({ error: null });
     step({ step: 'wsl' });
     let last;
     setup(engine, { ...want, home: shell.home, elevate: shell.elevate, lang: session.lang, signal: preparing.signal, onLine: (l) => session.line(l), onStep: (s) => step(last = s) })
-      .then((r) => { if (!r.restart) store.setSetup?.(null); step({ ...last, running: false, restart: r.restart, done: !r.restart }); },
+      .then((r) => { if (!r.restart) store.setSetup?.(null); step({ ...last, running: false, restart: r.restart, done: !r.restart }); if (r.itunes === false) session.set({ error: 'O iTunes não foi instalado. Só o cabo precisa dele, e você pode tentar de novo em Instalar no meu iPhone.' }); },
         (e) => { store.setSetup?.(null); step({ ...last, running: false, error: e.message }); })
       .finally(() => { preparing = null; });
   };
@@ -143,7 +143,7 @@ export function createServer({ session, engine, store, shell, assist = new Assis
     'GET doctor': () => diagnose(engine),
     'GET report': async () => report({ version: VERSION, state: session.state, log: session.log, engine: await engine.check().catch(() => null) }),
     'POST report': ({ title, what, text }) => { shell.browse(issue({ title: String(title ?? '').slice(0, 200), what: String(what ?? '').slice(0, 2000), text: String(text ?? '') })); return {}; },
-    'POST prepare': ({ react, flutter }) => { prepare({ react: !!react, flutter: !!flutter }); return {}; },
+    'POST prepare': ({ react, flutter, itunes }) => { prepare({ react: !!react, flutter: !!flutter, itunes: !!itunes }); return {}; },
     'POST prepare/stop': () => { preparing?.abort(); return {}; },
     'POST restart': () => { shell.restart(); return {}; },
     'POST pick': async ({ title }) => ({ dir: await shell.pick(String(title ?? 'Escolha a pasta')) }),

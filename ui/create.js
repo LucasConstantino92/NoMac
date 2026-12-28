@@ -20,6 +20,9 @@ export function createNewApp({ api, tr, el, done, leave, progress }) {
   const fail = (e) => { error.textContent = e ? tr(e.message) : ''; error.hidden = !e; };
   const missing = () => found?.items.filter((i) => !i.ok && NEEDED.includes(i.id)) ?? [];
 
+  // o iTunes entra na primeira instalação, junto do resto
+  const extra = () => (missing().some((i) => i.id === 'isim') ? found.items.filter((i) => i.optional && !i.ok) : []);
+
   const option = (group, value, checked, onPick) => { const l = el('label'), i = el('input'); i.type = 'radio'; i.name = group; i.value = value; i.checked = checked; i.onchange = onPick; l.append(i); return l; };
   function draw() {
     d.querySelector('#tecnologias').replaceChildren(el('legend', '', tr('Tecnologia')), ...TECHS.map(([id, title, text, box, color, path]) => {
@@ -36,10 +39,10 @@ export function createNewApp({ api, tr, el, done, leave, progress }) {
   }
   function render() {
     const lack = missing(), p = need.querySelector('p'), ul = need.querySelector('ul'), now = installing ? progress() : null;
-    const warn = found?.items.filter((i) => !i.ok && !NEEDED.includes(i.id)).map((i) => tr(i.id === 'ram' ? 'Pouca memória: {0}. O recomendado é 8 GB.' : 'Pouco espaço livre: {0}. O recomendado é 20 GB.', i.detail)) ?? [];
+    const warn = found?.items.filter((i) => !i.ok && !i.optional && !NEEDED.includes(i.id)).map((i) => tr(i.id === 'ram' ? 'Pouca memória: {0}. O recomendado é 8 GB.' : 'Pouco espaço livre: {0}. O recomendado é 20 GB.', i.detail)) ?? [];
     need.className = lack.length ? 'falta' : '';
     p.textContent = now ?? (!found ? tr('Verificando o que este computador já tem…') : lack.length ? tr('Falta instalar para usar esta tecnologia:') : warn.length ? tr('Atenção:') : tr('Tudo o que este app precisa está instalado.'));
-    ul.replaceChildren(...(now ? [] : [...lack.map((i) => tr(i.title)), ...warn]).map((t) => el('li', '', t)));
+    ul.replaceChildren(...(now ? [] : [...(lack.length ? [...lack, ...extra()] : []).map((i) => tr(i.title)), ...warn]).map((t) => el('li', '', t)));
     go.textContent = working ? tr('Criando o app…') : installing ? tr('Instalando…') : lack.length ? tr('Instalar o que falta') : tr('Escolher pasta e criar');
     go.disabled = working || installing || !found;
     form.querySelectorAll('fieldset').forEach((f) => { f.disabled = working || installing; });
@@ -52,7 +55,7 @@ export function createNewApp({ api, tr, el, done, leave, progress }) {
   form.onsubmit = async (e) => {
     e.preventDefault(); fail();
     try {
-      if (missing().length) { await api('prepare', { react: tech === 'expo' || tech === 'react-native', flutter: tech === 'flutter' }); installing = true; return render(); }
+      if (missing().length) { await api('prepare', { react: tech === 'expo' || tech === 'react-native', flutter: tech === 'flutter', itunes: extra().length > 0 }); installing = true; return render(); }
       const { dir } = await api('pick', { title: tr('Onde salvar o app') });
       if (!dir || !leave()) return;
       working = true; render();

@@ -33,9 +33,19 @@ const ICONES = {
   shortcuts: base('#4a1fa6', '#260b78', `<g transform="translate(90 114) scale(1 .82) rotate(45)"><rect x="-37" y="-37" width="74" height="74" rx="18" fill="url(#a2)" transform="translate(8 -8)"/></g><g transform="translate(86 66) scale(1 .82) rotate(45)"><rect x="-37" y="-37" width="74" height="74" rx="18" fill="url(#a1)" opacity=".93"/><rect x="-36" y="-36" width="72" height="72" rx="17" fill="none" stroke="#fff" stroke-opacity=".28" stroke-width="1.6"/></g>`,
     g('a1', '#ff8a92', '#e0569f', 'x1="0" y1="0" x2="1" y2="1"') + g('a2', '#d77be8', '#5a6cf2', 'x1="0" y1="0" x2="1" y2="1"')),
 };
-const fundo = `<div style="position:absolute;inset:-4px;background:radial-gradient(120% 60% at 15% 0%,#7fd0ff 0,transparent 60%),radial-gradient(90% 50% at 100% 22%,#3d7bff 0,transparent 62%),radial-gradient(110% 50% at 0% 62%,#1746d1 0,transparent 65%),radial-gradient(110% 55% at 100% 100%,#8a5cf6 0,transparent 62%),#0b2a8a"></div>
-<svg style="position:absolute;inset:0" viewBox="0 0 402 874" preserveAspectRatio="none"><defs>${g('a', '#dff4ff', '#4aa3ff', 'x1="0" y1="0" x2="1" y2="1"')}${g('b', '#a9c6ff', '#3f4be8', 'x1="0" y1="0" x2="1" y2="1"')}<filter id="s"><feGaussianBlur stdDeviation="14"/></filter></defs>
-<g filter="url(#s)"><path d="M-40 420 C120 300 210 560 450 330 L450 480 C250 660 120 420 -40 600z" fill="url(#a)" opacity=".55"/><path d="M-40 640 C140 520 230 760 450 560 L450 700 C260 860 120 660 -40 800z" fill="url(#b)" opacity=".6"/></g></svg>`;
+// Papel de parede: folhas de seda, da areia ao ameixa, cada uma com a borda clara e a sombra que faz na de trás.
+const FOLHAS = [
+  ['M-20 -20H422V300C360 210 300 120 210 60C120 10 40 20 -20 90z', '#e8c79c', '#94683f'],
+  ['M150 -20C260 40 250 190 120 300C60 350 10 380 -20 430V-20z', '#fbeedd', '#c08544'],
+  ['M422 90C390 260 250 330 120 370C50 392 0 430 -20 500V894H422z', '#fff7ec', '#6d574c'],
+  ['M-20 470C60 340 190 420 290 432C350 438 390 410 422 350V894H-20z', '#d3b39a', '#5d475a'],
+  ['M422 380C380 520 260 560 150 610C70 648 10 720 -20 800V894H422z', '#ead3c0', '#453b66'],
+  ['M422 470C390 620 280 700 215 780C190 812 175 850 170 894H422z', '#fbeee2', '#6b6c9c'],
+];
+const fundo = `<svg style="position:absolute;left:-4px;top:-4px" width="410" height="890" viewBox="0 0 402 874" preserveAspectRatio="none"><defs>${FOLHAS.map(([, a, b], i) => g('w' + i, a, b, i % 2 ? 'x1=".1" y1="0" x2=".6" y2="1"' : 'x1=".9" y1="0" x2=".3" y2="1"')).join('')}
+<filter id="s" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="-7" stdDeviation="16" flood-color="#120a10" flood-opacity=".6"/></filter><linearGradient id="v" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c0f08" stop-opacity=".28"/><stop offset=".35" stop-color="#1c0f08" stop-opacity=".08"/><stop offset="1" stop-color="#14142e" stop-opacity=".38"/></linearGradient></defs>
+<rect width="402" height="874" fill="#8a684a"/>${FOLHAS.map(([d], i) => `<g filter="url(#s)"><path d="${d}" fill="url(#w${i})" stroke="#fff3e2" stroke-opacity=".75" stroke-width="1.1"/></g>`).join('')}<rect width="402" height="874" fill="url(#v)"/></svg>`;
+const SO = process.argv.slice(2).filter((a) => /^[a-z]+$/.test(a));      // nomes para desenhar só alguns
 app.disableHardwareAcceleration();
 app.on('window-all-closed', () => {});      // uma janela por desenho: só sai no fim
 app.whenReady().then(async () => {
@@ -46,7 +56,7 @@ app.whenReady().then(async () => {
     const img = await win.webContents.capturePage();
     fs.writeFileSync(path.join(__dirname, nome), img.resize({ width: w * k, height: h * k, quality: 'best' }).toPNG()); win.destroy();
   };
-  for (const [n, s] of Object.entries(ICONES)) await foto(`<svg style="position:absolute" width="184" height="184" viewBox="0 0 180 180">${s}</svg>`, 180, 180, 2, n + '.png');
-  await foto(fundo, 402, 874, 2, 'wallpaper.png');
+  for (const [n, s] of Object.entries(ICONES)) if (!SO.length || SO.includes(n)) await foto(`<svg style="position:absolute" width="184" height="184" viewBox="0 0 180 180">${s}</svg>`, 180, 180, 2, n + '.png');
+  if (!SO.length || SO.includes('wallpaper')) await foto(fundo, 402, 874, 2, 'wallpaper.png');
   app.quit();
 });

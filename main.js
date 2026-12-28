@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { app, BrowserWindow, dialog, Menu, nativeTheme, safeStorage, screen, shell as os } from 'electron';
 import { find } from './core/assist.js';
 import { createIsim } from './core/isim.js';
+import { ITUNES } from './core/itunes.js';
 import { Session } from './core/session.js';
 import { createStore } from './core/store.js';
 import { dropBridge, setPath, showTerminal, writeBridge } from './core/terminal.js';
@@ -40,9 +41,9 @@ const shell = {
     const line = file ? `& '${file.replaceAll("'", "''")}' ${who === 'claude' ? 'auth login' : 'login'}` : `if (Get-Command winget -ErrorAction SilentlyContinue) { winget install --id ${id} -e --source winget } else { npm install -g ${pkg} }`;
     showTerminal(line, app.getPath('home'));
   },
-  // O programa da Apple que fala com o iPhone no cabo: baixado do site dela pelo winget, numa janela à vista. O Windows pede a permissão.
+  // O iTunes traz o que fala com o iPhone no cabo: baixado do site dela pelo winget, numa janela à vista. O Windows pede a permissão.
   support: () => {
-    const line = "if (Get-Command winget -ErrorAction SilentlyContinue) { winget install --id Apple.AppleMobileDeviceSupport -e --source winget } else { Start-Process 'https://www.apple.com/itunes/download/win64' }";
+    const line = `if (Get-Command winget -ErrorAction SilentlyContinue) { winget ${ITUNES.join(' ')} } else { Start-Process 'https://www.apple.com/itunes/download/win64' }`;
     showTerminal(line, app.getPath('home'));
   },
   photos: () => path.join(app.getPath('pictures'), 'NoMac'),

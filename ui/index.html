@@ -64,6 +64,7 @@
         <legend>Preparar também para</legend>
         <label><input type="checkbox" id="quer-react" checked> Expo e React Native</label>
         <label><input type="checkbox" id="quer-flutter" checked> Flutter</label>
+        <label><input type="checkbox" id="quer-itunes" checked> <span>iTunes, para o cabo do iPhone</span></label>
       </fieldset>
       <p id="passo" role="status" hidden></p>
       <div class="acoes"><button id="preparar" class="primario">Instalar tudo</button><button id="verificar">Verificar de novo</button><button id="parar-preparo" hidden>Cancelar</button><button id="relatar-preparo" hidden>Relatar problema</button></div>
@@ -135,18 +136,20 @@
     </form>
   </section>
   <aside aria-label="Simulador">
-    <div class="barra" id="controles" role="toolbar" aria-label="iPhone">
-      <button data-cmd="home" title="Início" aria-label="Início"><svg aria-hidden="true" viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="10" rx="3"/></svg></button>
-      <button id="bloquear" title="Bloquear" aria-label="Bloquear"><svg aria-hidden="true" viewBox="0 0 16 16"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg></button>
-      <button data-cmd="rotate left" title="Girar" aria-label="Girar"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M3 8a5 5 0 1 0 1.6-3.7M3 2.5v3h3"/></svg></button>
-      <button id="tema" title="Escuro" aria-label="Escuro"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M13 9.6A5.5 5.5 0 0 1 6.4 3 5.5 5.5 0 1 0 13 9.6z"/></svg></button>
-      <button id="foto" title="Foto" aria-label="Foto"><svg aria-hidden="true" viewBox="0 0 16 16"><rect x="2" y="4.5" width="12" height="8.5" rx="2"/><circle cx="8" cy="8.7" r="2.2"/><path d="M6 4.5l.8-1.5h2.4l.8 1.5"/></svg></button>
-      <button id="gravar" title="Gravar um vídeo da tela" aria-label="Gravar um vídeo da tela"><svg aria-hidden="true" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="2.2" fill="currentColor"/></svg><span></span></button>
-      <button id="tamanhos" title="Ver o app em vários tamanhos de iPhone lado a lado" aria-label="Ver o app em vários tamanhos de iPhone lado a lado"><svg aria-hidden="true" viewBox="0 0 16 16"><rect x="2" y="5" width="5" height="9" rx="1.3"/><rect x="9" y="2" width="5.5" height="12" rx="1.5"/></svg></button>
-      <button id="abrir-simular" title="Notificação, link, localização, câmera, Face ID e memória" aria-label="Notificação, link, localização, câmera, Face ID e memória"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M2.500 4.500h6M12 4.500h1.500M2.500 11.500h1.500M7.500 11.500h6"/><circle cx="10.200" cy="4.500" r="1.700"/><circle cx="5.700" cy="11.500" r="1.700"/></svg></button>
-    </div>
     <div id="palco">
       <div id="aparelho" hidden><canvas id="tela" tabindex="0" aria-label="Tela do iPhone simulado"></canvas></div>
+      <div id="controles" role="toolbar" aria-label="iPhone">
+        <button data-cmd="home" title="Início" aria-label="Início"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M2.500 7.200 8 2.500l5.500 4.700v6.300h-3.700v-3.800H6.200v3.800H2.500z"/></svg></button>
+        <button id="bloquear" title="Bloquear" aria-label="Bloquear"><svg aria-hidden="true" viewBox="0 0 16 16"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg></button>
+        <i></i>
+        <button data-cmd="rotate left" title="Girar" aria-label="Girar"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M3 8a5 5 0 1 0 1.6-3.7M3 2.5v3h3"/></svg></button>
+        <button id="tema" title="Escuro" aria-label="Escuro"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M13 9.6A5.5 5.5 0 0 1 6.4 3 5.5 5.5 0 1 0 13 9.6z"/></svg></button>
+        <i></i>
+        <button id="foto" title="Foto" aria-label="Foto"><svg aria-hidden="true" viewBox="0 0 16 16"><rect x="2" y="4.5" width="12" height="8.5" rx="2"/><circle cx="8" cy="8.7" r="2.2"/><path d="M6 4.5l.8-1.5h2.4l.8 1.5"/></svg></button>
+        <button id="gravar" title="Gravar um vídeo da tela" aria-label="Gravar um vídeo da tela"><svg aria-hidden="true" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="2.2" fill="currentColor"/></svg><span></span></button>
+        <button id="tamanhos" title="Ver o app em vários tamanhos de iPhone lado a lado" aria-label="Ver o app em vários tamanhos de iPhone lado a lado"><svg aria-hidden="true" viewBox="0 0 16 16"><rect x="2" y="5" width="5" height="9" rx="1.3"/><rect x="9" y="2" width="5.5" height="12" rx="1.5"/></svg></button>
+        <button id="abrir-simular" title="Notificação, link, localização, câmera, Face ID e memória" aria-label="Notificação, link, localização, câmera, Face ID e memória"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M2.500 4.500h6M12 4.500h1.500M2.500 11.500h1.500M7.500 11.500h6"/><circle cx="10.200" cy="4.500" r="1.700"/><circle cx="5.700" cy="11.500" r="1.700"/></svg></button>
+      </div>
       <p id="aviso"></p>
     </div>
     <div id="previa" hidden><div class="barra"><b></b><button id="previa-tema">Escuro</button><button id="previa-fechar">Voltar ao iPhone</button></div><section></section></div>

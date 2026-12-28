@@ -101,7 +101,8 @@ UIImage *HSStyledIconImage(HSApp *app, int style) {
 - (void)drawRect:(CGRect)r {
     if (os_major() < 26) return;
     CGSize s = self.bounds.size;
-    isim_gfx_glass(0, 0, s.width, s.height, self.layer.cornerRadius, NULL, 2);
+    double r2 = self.layer.cornerRadius, cor[4] = { 1, 1, 1, 0.3 };
+    isim_gfx_stroke_rounded(0.5, 0.5, s.width - 1, s.height - 1, r2 - 0.5, 0.7, cor);
 }
 @end
 /* iOS 26: icons get a glass edge — a specular rim, brighter at the top left */
@@ -334,13 +335,13 @@ static NSString *icon_state_file(void) {
     [self.view addSubview:_pager];
     _dock = [HSDock new];
     BOOL glass = os_major() >= 26;
-    _dock.backgroundColor = glass ? nil : [UIColor colorWithWhite:1 alpha:0.28];
-    _dock.layer.cornerRadius = glass ? 42 : 32;
+    _dock.backgroundColor = glass ? [UIColor colorWithWhite:0.86 alpha:0.24] : [UIColor colorWithWhite:1 alpha:0.28];
+    _dock.layer.cornerRadius = glass ? 44 : 32;
     _dock.accessibilityIdentifier = @"home-dock";
     NSLog(@"SpringBoard: iOS %d look%s", os_major(), glass ? " (Liquid Glass)" : "");
     [self.view addSubview:_dock];
     _searchPill = [UIButton buttonWithType:UIButtonTypeCustom];             /* one page: the Search button (iOS 16+) */
-    _searchPill.backgroundColor = [UIColor colorWithWhite:1 alpha:0.25]; _searchPill.layer.cornerRadius = 14;
+    _searchPill.backgroundColor = [UIColor colorWithWhite:1 alpha:0.18]; _searchPill.layer.cornerRadius = 15;
     [_searchPill setTitle:NSLocalizedString(@"Search", nil) forState:UIControlStateNormal];
     [_searchPill setImage:[UIImage systemImageNamed:@"magnifyingglass" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:11]] forState:UIControlStateNormal];
     _searchPill.tintColor = UIColor.whiteColor; _searchPill.titleLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
@@ -456,7 +457,7 @@ static NSString *icon_state_file(void) {
 - (NSInteger)columns { return self.view.bounds.size.width >= 700 ? 6 : 4; }
 - (NSInteger)rows {
     CGRect b = self.view.bounds; BOOL pad = b.size.width >= 700;
-    CGFloat rowH = pad ? 120 : 100, avail = b.size.height - self.view.safeAreaInsets.top - (pad ? 40 : 14) - 150;
+    CGFloat rowH = pad ? 120 : 100, avail = b.size.height - self.view.safeAreaInsets.top - (pad ? 40 : 26) - 166;
     return MAX(1, MIN(pad ? 5 : 6, (NSInteger)(avail / rowH)));
 }
 - (NSInteger)perPage { return [self columns] * [self rows]; }
@@ -559,7 +560,7 @@ static void item_span(id it, NSInteger cols, NSInteger *cw, NSInteger *ch) {
 - (CGRect)frameForPlacement:(NSArray *)pl {
     CGRect b = self.view.bounds; BOOL pad = b.size.width >= 700;
     NSInteger cols = [self columns];
-    CGFloat s = self.iconSize, margin = pad ? 60 : 14, rowH = pad ? 120 : 100, top = self.view.safeAreaInsets.top + (pad ? 40 : 14);
+    CGFloat s = self.iconSize, margin = pad ? 60 : 14, rowH = pad ? 120 : 100, top = self.view.safeAreaInsets.top + (pad ? 40 : 26);
     CGFloat colW = (b.size.width - 2 * margin) / cols;
     NSInteger c = [pl[0] integerValue], r = [pl[1] integerValue], cw = [pl[2] integerValue], ch = [pl[3] integerValue];
     return CGRectMake(margin + c * colW + (colW - s) / 2, top + r * rowH, (cw - 1) * colW + s, (ch - 1) * rowH + s + 22);
@@ -576,12 +577,12 @@ static void item_span(id it, NSInteger cols, NSInteger *cw, NSInteger *ch) {
     CGRect b = self.view.bounds; UIEdgeInsets safe = self.view.safeAreaInsets;
     BOOL pad = b.size.width >= 700;
     CGFloat s = self.iconSize;
-    CGFloat dockH = pad ? 100 : 92, dockInset = pad ? (b.size.width - 420) / 2 : 14;
-    _dock.frame = CGRectMake(dockInset, b.size.height - MAX(safe.bottom, 12) - dockH + (safe.bottom > 0 ? 18 : 0) - 4, b.size.width - 2 * dockInset, dockH);
-    _pager.frame = CGRectMake(0, 0, b.size.width, _dock.frame.origin.y - 36);
+    CGFloat dockH = pad ? 100 : 102, dockInset = pad ? (b.size.width - 420) / 2 : 18;
+    _dock.frame = CGRectMake(dockInset, pad ? b.size.height - MAX(safe.bottom, 12) - dockH + (safe.bottom > 0 ? 18 : 0) - 4 : b.size.height - dockH - 21, b.size.width - 2 * dockInset, dockH);
+    _pager.frame = CGRectMake(0, 0, b.size.width, _dock.frame.origin.y - 48);
     for (UIView *pv in _pageViews) [self layoutPageView:pv];
-    _searchPill.frame = CGRectMake((b.size.width - 86) / 2, _dock.frame.origin.y - 30, 86, 26);
-    _dots.frame = CGRectMake(40, _dock.frame.origin.y - 32, b.size.width - 80, 30);
+    _searchPill.frame = CGRectMake((b.size.width - 80) / 2, _dock.frame.origin.y - 48, 80, 30);
+    _dots.frame = CGRectMake(40, _dock.frame.origin.y - 48, b.size.width - 80, 30);
     [self updateIndicator];
     NSInteger n = _dock.subviews.count; CGFloat dColW = _dock.bounds.size.width / MAX(4, n);
     CGFloat start = (_dock.bounds.size.width - dColW * n) / 2;

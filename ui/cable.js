@@ -23,7 +23,7 @@ export function createCable({ api, tr, say: words, el, box, scheme, project, sho
   const item = (state, title, why, ...more) => { const li = el('li', state), mid = el('div'); mid.append(el('b', '', title), el('span', '', why)); li.append(el('i'), mid, ...more); return li; };
   function needs(phones, one, app) {
     const list = [], apple = data?.apple;
-    if (!phones.length) list.push(item(data ? 'falta' : 'lendo', tr('iPhone'), !data ? tr('Procurando o iPhone…') : tr(data.why ?? 'Ligue o iPhone no cabo e desbloqueie a tela.'), ...(data?.missing ? [button('Instalar o programa da Apple', () => api('cable/support', {}))] : [])));
+    if (!phones.length) list.push(item(data ? 'falta' : 'lendo', tr('iPhone'), !data ? tr('Procurando o iPhone…') : tr(data.why ?? 'Ligue o iPhone no cabo e desbloqueie a tela.'), ...(data?.missing ? [button('Instalar o iTunes', () => api('cable/support', {}))] : [])));
     for (const p of phones) {
       const li = item(p.state === 'ok' ? 'ok' : 'falta', p.name ?? 'iPhone', p.state === 'ok' ? `${p.model}, iOS ${p.ios}` : tr(p.why));
       if (phones.length > 1) { const b = button(p === one ? 'Escolhido' : 'Usar este', () => { id = p.id; }); b.disabled = p === one; li.append(b); }

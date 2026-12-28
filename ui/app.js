@@ -280,7 +280,7 @@ function render() {
   $('so-iphone').disabled = $('power').disabled;
   $('aparelho').classList.toggle('tem-botao', hasButton(state.modelo)); $('aparelho').hidden = device !== 'on'; $('gravar').disabled = device !== 'on'; $('tamanhos').disabled = device !== 'on' || !p?.runnable || !!task;
   if (filming && device !== 'on') filming.stop();
-  $('aparelho').style.setProperty('--r', devices.find(([id]) => id === $('device').value)?.[2] ?? 0);
+  $('aparelho').style.setProperty('--r', devices.find(([id]) => id === (state.device === 'on' ? state.modelo : $('device').value))?.[2] ?? 0);
   $('aviso').textContent = device === 'on' ? '' : device === 'starting' ? tr('Ligando o iPhone…') : task === 'building' ? `${tr(state.stage ?? 'Compilando')}…`
     : !p ? '' : !p.runnable ? tr('Este tipo de projeto ainda não roda aqui.') : errors ? tr('Corrija os erros e execute de novo.') : p.live ? tr('Clique em Executar. A primeira vez leva alguns minutos. Depois, cada arquivo salvo aparece na hora.') : tr('Clique em Executar para abrir o app aqui.');
   handset.render(state);
@@ -310,7 +310,7 @@ function renderHome() {
     const li = el('li'), b = el('button'); b.append(el('b', '', r.name), el('span', '', r.dir)); b.onclick = attempt(() => open(r.dir)); li.append(b); return li;
   }));
 }
-const STEPS = { wsl: 'Ligando o WSL do Windows', linux: 'Baixando o Linux do NoMac', tools: 'Instalando o motor e o compilador Swift', react: 'Preparando Expo e React Native', flutter: 'Preparando o Flutter' };
+const STEPS = { wsl: 'Ligando o WSL do Windows', linux: 'Baixando o Linux do NoMac', tools: 'Instalando o motor e o compilador Swift', react: 'Preparando Expo e React Native', flutter: 'Preparando o Flutter', itunes: 'Instalando o iTunes. Aceite a permissão do Windows' };
 let checkedSetup = false, wasLoose;
 function renderSetup() {
   const s = state.setup, on = !!s?.running;
@@ -570,7 +570,7 @@ click('run', run); click('test', test); click('stop', () => api('stop', {}));
 const power = async () => { locked = night = false; await (state.device === 'off' ? api('power', choices()) : api('stop', {})); };
 for (const b of [$('terminal-liga'), $('pref-liga')]) b.onchange = attempt(async () => { const on = b.checked; b.disabled = true; try { await api('terminal/path', { on }); $('terminal-nota').hidden = !on; $('terminal-liga').checked = $('pref-liga').checked = on; } catch (e) { b.checked = !on; throw e; } finally { b.disabled = false; } });
 click('soltar', () => api('solto', { on: !state.solto })); click('power', power); click('so-iphone', power);
-click('preparar', () => (state.setup?.restart ? api('restart', {}) : api('prepare', { react: $('quer-react').checked, flutter: $('quer-flutter').checked }))); click('parar-preparo', () => api('prepare/stop', {})); click('verificar', doctor);
+click('preparar', () => (state.setup?.restart ? api('restart', {}) : api('prepare', { react: $('quer-react').checked, flutter: $('quer-flutter').checked, itunes: $('quer-itunes').checked }))); click('parar-preparo', () => api('prepare/stop', {})); click('verificar', doctor);
 $('device').onchange = () => { render(); preview.refresh(); };
 // Com edição ao vivo, o app aberto já recebe o arquivo salvo; só a parte nativa pede nova compilação.
 const needsRun = (paths) => paths.length > 0 && (!state.project.live || state.device !== 'on' || paths.some((p) => /^(package\.json|app\.json|app\.config\.\w+|pubspec\.yaml|ios\/.*)$/.test(p)));
@@ -630,5 +630,5 @@ attempt(async () => {
   renderIa();
   await Promise.all([doctor(), loadHelpers()]);
   // o Windows reiniciou no meio da preparação: continua com o que já tinha sido escolhido
-  if (init.setup && !state.setup) { $('quer-react').checked = init.setup.react; $('quer-flutter').checked = init.setup.flutter; await api('prepare', init.setup); }
+  if (init.setup && !state.setup) { $('quer-react').checked = init.setup.react; $('quer-flutter').checked = init.setup.flutter; $('quer-itunes').checked = !!init.setup.itunes; await api('prepare', init.setup); }
 })();

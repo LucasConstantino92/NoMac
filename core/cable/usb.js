@@ -32,7 +32,7 @@ class Wire {
 
 const connect = (port) => new Promise((ok, no) => {
   const s = net.connect(port, '127.0.0.1', () => { s.off('error', bad); s.setNoDelay(true); ok(new Wire(s)); });
-  const bad = () => no(fail('service', 'Falta o programa da Apple que conversa com o iPhone pelo cabo.'));
+  const bad = () => no(fail('service', 'Falta o iTunes, que conversa com o iPhone pelo cabo.'));
   s.once('error', bad);
 });
 async function mux(port, o) {
