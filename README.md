@@ -23,7 +23,7 @@ NoMac opens **Xcode (Swift)**, **Flutter**, **Expo** and **React Native** projec
 - **New app** in Swift, Expo, React Native or Flutter, already organized: simple, MVVM or layered. NoMac checks what is missing on the computer first and installs it.
 - **Code intelligence** for Swift, Dart, TypeScript and JavaScript: completion, errors as you type, quick fixes, go to definition, find usages and rename across the project.
 - **Project search and files**: search and replace in every file, open a file by name (`Ctrl+P`), and create, rename, move or delete files. Imports and the Xcode project follow the change, and deleted files go to the Recycle Bin.
-- **Simulated iPhone** next to the code, with live touch, typing, rotation and dark mode. Pinch and rotate with two fingers by holding Alt and dragging, or zoom with Ctrl and the mouse wheel. It also runs on its own, with no project.
+- **Simulated iPhone** next to the code, with live touch, typing, rotation and dark mode. Pinch and rotate with two fingers by holding Alt and dragging, or zoom with Ctrl and the mouse wheel. A bar beside the phone has home, lock, rotate, dark mode, photo, video, sizes and simulation. It also runs on its own, with no project.
 - **Docked or floating iPhone**: keep it next to the code, or detach it and only the phone stays on the desktop, with no window around it. It can stay on top and be resized.
 - **Debugger**: click next to a line number and the app stops there, in Swift, Flutter, Expo and React Native. See the variables, go line by line and set conditions. If the app quits by itself, the **Crashes** tab shows why and on which line.
 - **SwiftUI preview**: the `#Preview` screens of the open file update as you type.
@@ -54,7 +54,7 @@ NoMac opens **Xcode (Swift)**, **Flutter**, **Expo** and **React Native** projec
 
 ![App Store images made by AI from the screens of a sample app](images/app-store.png)
 
-![Choosing a theme and the file icons](images/themes.png)
+![Choosing a theme in Settings](images/themes.png)
 
 ## Download
 
