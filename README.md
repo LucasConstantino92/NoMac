@@ -7,7 +7,6 @@
 **Create, build and test iPhone apps on Windows, without a Mac.**
 
 [![Download for Windows](https://img.shields.io/badge/Download-Windows_11-0078D4?style=for-the-badge)](https://github.com/lucaslessapacheco/NoMac/releases/latest/download/NoMac-0.16.1-setup.exe)
-[![Website nomac.run](https://img.shields.io/badge/Website-nomac.run-1f4dff?style=for-the-badge)](https://nomac.run)
 [![Downloads](https://img.shields.io/github/downloads/lucaslessapacheco/NoMac/total?style=for-the-badge&label=Downloads&color=8957e5)](https://github.com/lucaslessapacheco/NoMac/releases)
 [![Version 0.16.1](https://img.shields.io/badge/Version-0.16.1-2ea44f?style=for-the-badge)](#download)
 [![License GPL 3.0](https://img.shields.io/badge/License-GPL_3.0-blue?style=for-the-badge)](LICENSE)
