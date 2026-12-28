@@ -8,7 +8,7 @@ export function createGit({ monaco, api, tr, el, icon, ask, attempt, saveAll, op
   const visible = () => side === 'git';
   async function load(history = visible()) {
     const mine = turn += 1; let r; try { r = await api('git'); } catch (e) { r = { state: 'erro', text: e.message }; } if (mine !== turn) return;
-    s = r; $('n-git').textContent = s.files?.length || '';
+    s = r; $('n-git').textContent = s.files?.length || ''; $('pe-ramo').hidden = !s.branch; $('pe-ramo').textContent = s.branch ? `${s.branch}${s.files?.length ? '*' : ''}` : '';
     if (history && s.state === 'ok') { const l = (await api('git/log').catch(() => ({ items: [] }))).items; if (mine !== turn) return; log = l; }
     if (visible()) draw();
   }
@@ -85,5 +85,5 @@ export function createGit({ monaco, api, tr, el, icon, ask, attempt, saveAll, op
   }
   const stale = () => { clearTimeout(timer); timer = setTimeout(() => load(), 250); };
   addEventListener('focus', () => { if (s && !busy) stale(); });
-  return { closeDiff, stale, side(m) { side = m; if (m === 'git') { draw(); load(true); } else closeDiff(); }, reset() { closeDiff(); s = null; log = null; open = null; error = null; text = ''; off.clear(); $('n-git').textContent = ''; load(false); } };
+  return { closeDiff, stale, side(m) { side = m; if (m === 'git') { draw(); load(true); } else closeDiff(); }, reset() { closeDiff(); s = null; log = null; open = null; error = null; text = ''; off.clear(); $('n-git').textContent = ''; $('pe-ramo').hidden = true; load(false); } };
 }

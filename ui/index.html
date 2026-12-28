@@ -22,13 +22,24 @@
     <button id="soltar" title="iPhone fixo nesta janela ou solto na área de trabalho">Soltar iPhone</button>
   </div>
   <button id="abrir-previa" class="com-projeto" aria-pressed="false" title="Ver as telas do arquivo aberto enquanto escreve" hidden>Prévia</button>
-  <button id="ver-ia" class="com-projeto" aria-pressed="true" title="Mostrar ou esconder o assistente (Ctrl+I)">Assistente</button>
-  <p id="status" role="status"></p>
-  <span id="novidade" hidden><button id="baixar-nova"></button><button id="esconder-nova" title="Não avisar desta versão">×</button></span>
-  <button id="relatar" title="Contar um erro para quem faz o NoMac">Relatar problema</button>
-  <button id="aparencia" title="Mudar as cores do NoMac">Tema</button>
-  <select id="lingua" aria-label="Idioma" title="Idioma"></select>
+  <button id="paleta" class="com-projeto" title="Abrir arquivo pelo nome (Ctrl+P)"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><span id="paleta-nome"></span></button>
+  <div class="grupo com-projeto" id="mostrar">
+    <button id="ver-lado" aria-pressed="true" title="Mostrar ou esconder a lateral (Ctrl+B)" aria-label="Lateral"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.5 4.5v15"/></svg></button>
+    <button id="ver-painel" aria-pressed="true" title="Mostrar ou esconder o painel (Ctrl+J)" aria-label="Painel"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M3.5 14h17"/></svg></button>
+    <button id="ver-ia" aria-pressed="true" title="Mostrar ou esconder o assistente (Ctrl+I)" aria-label="Assistente"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4.5c.6 4.6 2.9 6.9 7.5 7.5-4.600.6-6.900 2.900-7.500 7.500-.6-4.600-2.900-6.900-7.500-7.500 4.600-.6 6.900-2.900 7.500-7.500Z"/></svg></button>
+  </div>
 </header>
+
+<div id="corpo">
+<div id="atividades">
+  <div class="com-projeto" role="radiogroup" aria-label="Lado esquerdo">
+    <button id="ver-arquivos" role="radio" aria-checked="true" title="Arquivos" aria-label="Arquivos"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.500 3.500h6l4.500 4.500v9.500a1.500 1.500 0 0 1-1.500 1.500h-9A1.500 1.500 0 0 1 7 17.500V5a1.500 1.500 0 0 1 1.500-1.500Z"/><path d="M14 3.500V8.500h5M7 7H5.500A1.500 1.500 0 0 0 4 8.500V20a1.500 1.500 0 0 0 1.500 1.500H14"/></svg></button>
+    <button id="ver-busca" role="radio" aria-checked="false" title="Buscar no projeto (Ctrl+Shift+F)" aria-label="Buscar"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.500" cy="10.500" r="6.500"/><path d="m15.500 15.500 5 5"/></svg></button>
+    <button id="ver-git" role="radio" aria-checked="false" title="Git" aria-label="Git"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7" cy="5.500" r="2.200"/><circle cx="7" cy="18.500" r="2.200"/><circle cx="17" cy="8.500" r="2.200"/><path d="M7 7.700v8.600M17 10.700c0 3.300-3 4.300-10 4.800"/></svg><span id="n-git"></span></button>
+  </div>
+  <button id="abrir-prefs" title="Configurações (Ctrl+,)" aria-label="Configurações"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3.1 14H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 3.1V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.1a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+</div>
+
 
 <main id="inicio">
   <div class="caixa">
@@ -62,10 +73,10 @@
 
 <main id="oficina">
   <nav aria-label="Arquivos">
+    <div id="puxador-lado" role="separator" aria-orientation="vertical" aria-label="Largura da barra lateral" tabindex="0" title="Arraste para mudar a largura. Dois cliques voltam ao normal."></div>
     <div class="titulo"><span id="nome"></span>
       <button id="abrir-ajustes" title="Nome, ícone, versão, permissões e bibliotecas" aria-label="Ajustes do app"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button>
       <button id="novo-arquivo" title="Novo arquivo" aria-label="Novo arquivo">+</button></div>
-    <div class="troca" role="radiogroup" aria-label="Lado esquerdo"><button id="ver-arquivos" role="radio" aria-checked="true">Arquivos</button><button id="ver-busca" role="radio" aria-checked="false" title="Buscar no projeto (Ctrl+Shift+F)">Buscar</button><button id="ver-git" role="radio" aria-checked="false">Git <span id="n-git"></span></button></div>
     <div id="arvore" role="tree"></div>
     <form id="busca">
       <input id="busca-texto" aria-label="Buscar no projeto" placeholder="Buscar no projeto" spellcheck="false" autocomplete="off">
@@ -124,19 +135,34 @@
     </form>
   </section>
   <aside aria-label="Simulador">
+    <div class="barra" id="controles" role="toolbar" aria-label="iPhone">
+      <button data-cmd="home" title="Início" aria-label="Início"><svg aria-hidden="true" viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="10" rx="3"/></svg></button>
+      <button id="bloquear" title="Bloquear" aria-label="Bloquear"><svg aria-hidden="true" viewBox="0 0 16 16"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg></button>
+      <button data-cmd="rotate left" title="Girar" aria-label="Girar"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M3 8a5 5 0 1 0 1.6-3.7M3 2.5v3h3"/></svg></button>
+      <button id="tema" title="Escuro" aria-label="Escuro"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M13 9.6A5.5 5.5 0 0 1 6.4 3 5.5 5.5 0 1 0 13 9.6z"/></svg></button>
+      <button id="foto" title="Foto" aria-label="Foto"><svg aria-hidden="true" viewBox="0 0 16 16"><rect x="2" y="4.5" width="12" height="8.5" rx="2"/><circle cx="8" cy="8.7" r="2.2"/><path d="M6 4.5l.8-1.5h2.4l.8 1.5"/></svg></button>
+      <button id="gravar" title="Gravar um vídeo da tela" aria-label="Gravar um vídeo da tela"><svg aria-hidden="true" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="2.2" fill="currentColor"/></svg><span></span></button>
+      <button id="tamanhos" title="Ver o app em vários tamanhos de iPhone lado a lado" aria-label="Ver o app em vários tamanhos de iPhone lado a lado"><svg aria-hidden="true" viewBox="0 0 16 16"><rect x="2" y="5" width="5" height="9" rx="1.3"/><rect x="9" y="2" width="5.5" height="12" rx="1.5"/></svg></button>
+      <button id="abrir-simular" title="Notificação, link, localização, câmera, Face ID e memória" aria-label="Notificação, link, localização, câmera, Face ID e memória"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M2.500 4.500h6M12 4.500h1.500M2.500 11.500h1.500M7.500 11.500h6"/><circle cx="10.200" cy="4.500" r="1.700"/><circle cx="5.700" cy="11.500" r="1.700"/></svg></button>
+    </div>
     <div id="palco">
       <div id="aparelho" hidden><canvas id="tela" tabindex="0" aria-label="Tela do iPhone simulado"></canvas></div>
       <p id="aviso"></p>
     </div>
     <div id="previa" hidden><div class="barra"><b></b><button id="previa-tema">Escuro</button><button id="previa-fechar">Voltar ao iPhone</button></div><section></section></div>
-    <div class="barra" id="controles">
-      <button data-cmd="home">Início</button><button id="bloquear">Bloquear</button>
-      <button data-cmd="rotate left">Girar</button><button id="tema">Escuro</button><button id="foto">Foto</button><button id="gravar" title="Gravar um vídeo da tela">Gravar</button><button id="tamanhos" title="Ver o app em vários tamanhos de iPhone lado a lado">Tamanhos</button><button id="abrir-simular" title="Notificação, link, localização, câmera, Face ID e memória">Simular</button>
-    </div>
-    <button id="no-iphone" hidden>Abrir no meu iPhone</button>
+    <button id="no-iphone">Instalar no meu iPhone</button>
     <label class="opcao" id="opcao-salvar"><input type="checkbox" id="ao-salvar" checked> Executar ao salvar</label>
   </aside>
 </main>
+</div>
+<footer id="rodape">
+  <button id="pe-ramo" class="com-projeto" title="Abrir o Git" hidden></button>
+  <button id="pe-problemas" class="com-projeto" title="Ver os problemas"></button>
+  <p id="status" role="status"></p>
+  <span id="novidade" hidden><button id="baixar-nova"></button><button id="esconder-nova" title="Não avisar desta versão">×</button></span>
+  <span id="pe-linha" class="com-projeto"></span>
+  <button id="pe-lingua" title="Idioma"></button>
+</footer>
 
 <dialog id="dialogo"><form method="dialog"><h2></h2><div class="campos"></div><p class="erro" role="alert" hidden></p>
   <div class="acoes"><button value="ok" class="primario"></button><button value="cancelar" formnovalidate>Cancelar</button></div></form></dialog>
@@ -152,10 +178,22 @@
 <div id="conversas" popover aria-label="Conversas anteriores"></div>
 <div id="simular" popover aria-label="Simular"></div>
 <div id="menu" popover role="menu"></div>
-<dialog id="temas"><h2>Tema</h2><div class="grade"></div>
-  <h2 class="parte">Ícones de pastas e arquivos</h2><div id="icones"></div>
-  <form id="criar-tema"><h2>Criar com a IA</h2><div><input id="tema-texto" maxlength="500" aria-label="Descreva o tema" placeholder="Ex.: pôr do sol na praia, com roxo e laranja"><button class="primario" id="tema-criar">Criar tema</button></div><p id="tema-estado" role="status"></p></form>
-  <div class="acoes"><button id="temas-fechar" autofocus>Fechar</button></div></dialog>
+<dialog id="prefs" aria-labelledby="prefs-titulo">
+  <div class="indice"><h2 id="prefs-titulo">Configurações</h2><div role="tablist" aria-orientation="vertical" aria-labelledby="prefs-titulo">
+    <button role="tab" data-aba="geral" id="aba-geral">Geral</button><button role="tab" data-aba="aparencia" id="aba-aparencia">Aparência</button><button role="tab" data-aba="contas" id="aba-contas">Contas</button><button role="tab" data-aba="sobre" id="aba-sobre">Sobre</button></div></div>
+  <div class="folha">
+    <section role="tabpanel" data-aba="geral" aria-labelledby="aba-geral"><h2>Geral</h2>
+      <label class="opcao-linha"><span><b>Idioma</b><small>Vale para o NoMac e para o iPhone simulado.</small></span><select id="lingua"></select></label>
+      <label class="opcao-linha" id="pref-terminal"><span><b>Abrir o iPhone pelo terminal</b><small>A tecla i do Expo e o comando nomac run abrem o app aqui.</small></span><input type="checkbox" id="pref-liga"></label>
+    </section>
+    <section role="tabpanel" data-aba="aparencia" aria-labelledby="aba-aparencia" id="temas" hidden><h2>Tema</h2><div class="grade"></div>
+      <h2 class="parte">Ícones de pastas e arquivos</h2><div id="icones"></div>
+      <form id="criar-tema"><h2>Criar com a IA</h2><div><input id="tema-texto" maxlength="500" aria-label="Descreva o tema" placeholder="Ex.: pôr do sol na praia, com roxo e laranja"><button class="primario" id="tema-criar">Criar tema</button></div><p id="tema-estado" role="status"></p></form></section>
+    <section role="tabpanel" data-aba="contas" aria-labelledby="aba-contas" hidden><h2>Contas</h2><div class="contas" aria-live="polite"></div></section>
+    <section role="tabpanel" data-aba="sobre" aria-labelledby="aba-sobre" hidden><div class="sobre"><img src="/icon.png" alt=""><div><h2>NoMac</h2><p id="versao"></p></div></div>
+      <div class="opcao-linha"><span><b>Achou um erro?</b><small>O NoMac prepara o relato e você confere antes de publicar.</small></span><button id="relatar">Relatar problema</button></div></section>
+  </div>
+  <button class="sair" aria-label="Fechar">×</button></dialog>
 <dialog id="relato"><form><h2>Relatar problema</h2>
   <label>O que aconteceu?<textarea id="relato-que" rows="3" maxlength="2000"></textarea></label>
   <label>Dados que vão junto<textarea id="relato-dados" rows="11" spellcheck="false"></textarea></label>
@@ -163,12 +201,27 @@
   <p class="erro" role="alert" hidden></p>
   <div class="acoes"><button class="primario">Abrir no GitHub</button><button type="button" id="relato-copiar">Copiar</button><button type="button" id="relato-fechar">Fechar</button></div></form></dialog>
 <dialog id="ajustes" aria-label="Ajustes do app"></dialog>
+<dialog id="loja" aria-labelledby="loja-titulo">
+  <div class="lado"><h2 id="loja-titulo">Imagens da App Store</h2>
+    <section><b>Telas do app</b><div class="fila"><button class="agora">Usar a tela de agora</button><button class="fotos">Escolher fotos</button></div><input type="file" class="arquivo" accept="image/png,image/jpeg" multiple hidden></section>
+    <section><b>Idioma dos textos</b><div class="troca linguas" role="radiogroup" aria-label="Idioma dos textos"></div></section>
+    <section><b>Criar com a IA</b><button class="auto primario">Gerar automaticamente</button><textarea class="nota" rows="3" maxlength="1000" aria-label="Seu pedido" placeholder="Ou diga como você quer. Ex.: fundo de praia, tom divertido, destaque a busca"></textarea><button class="pedir">Gerar com o meu pedido</button><button class="parar" hidden>Parar</button><p class="privado"></p></section>
+    <section><b>Visual</b><div class="jeitos" role="radiogroup" aria-label="Visual"></div><div class="cores"><label>Fundo<input type="color"></label><label>Brilho<input type="color"></label></div></section>
+    <div class="fim"><p class="diz" role="status"></p><button class="salvar primario"></button><button class="fechar">Fechar</button></div></div>
+  <div class="mesa"><div class="vazio"><h2>Escolha as telas do app</h2><p>Abra o app no iPhone e clique em Gerar automaticamente. A IA passeia pelo app, fotografa as telas, escreve os textos e desenha o fundo. Se preferir, escolha você mesmo as telas.</p></div><div class="telas"></div><div class="textos"></div></div></dialog>
 <dialog id="celular"><h2>Abrir no meu iPhone</h2>
-  <img alt="QR code para abrir no Expo Go">
-  <ol><li>Instale o Expo Go, grátis na App Store.</li><li>Deixe o iPhone no mesmo Wi-Fi deste computador.</li><li>Aponte a câmera do iPhone para o código e toque em Expo Go.</li></ol>
-  <p id="celular-estado" role="status"></p>
-  <p class="fraco">Se o Windows perguntar, permita o NoMac na rede. Só o iPhone que ler este código consegue abrir.</p>
-  <div class="acoes"><button id="celular-fechar" class="primario">Fechar</button><button id="celular-parar">Desligar o iPhone da rede</button></div></dialog>
+  <div class="troca" role="radiogroup" aria-label="Como abrir" hidden><button role="radio" data-how="tela">Pelo navegador</button><button role="radio" data-how="expo">Pelo Expo Go</button></div>
+  <div class="codigo"><img alt="Código para a câmera do iPhone" hidden></div>
+  <p class="estado" role="status"></p>
+  <ol></ol>
+  <p class="fraco mais"></p>
+  <p class="fraco">Se o Windows perguntar, permita o NoMac na rede. Só abre quem ler este código. <button class="trocar">Trocar o código</button></p>
+  <div class="acoes"><button class="fechar primario">Fechar</button><button class="parar">Desligar</button><button class="cabo">Instalar um .ipa pelo cabo</button></div></dialog>
+<dialog id="cabo" aria-labelledby="cabo-titulo">
+  <div class="cena" aria-hidden="true"><div class="fone"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><div class="vaga"><div class="ico"><b></b></div><span class="ico-nome"></span></div><u></u></div><div class="fio"></div></div>
+  <div class="ficha"><h2 id="cabo-titulo"></h2><p class="resumo" role="status"></p>
+    <ul class="itens"></ul><p class="erro" role="alert" hidden></p>
+    <div class="acoes"><button class="instalar primario">Instalar</button><button class="cancelar" hidden>Cancelar</button><button class="fechar">Fechar</button><span class="tempo" hidden></span><button class="sem">Abrir sem instalar</button></div></div></dialog>
 <script src="/vs/loader.js"></script>
 <script type="module" src="/app.js"></script>
 </body>

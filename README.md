@@ -6,9 +6,9 @@
 
 **Create, build and test iPhone apps on Windows, without a Mac.**
 
-[![Download for Windows](https://img.shields.io/badge/Download-Windows_11-0078D4?style=for-the-badge)](https://github.com/lucaslessapacheco/NoMac/releases/latest/download/NoMac-0.15.1-setup.exe)
+[![Download for Windows](https://img.shields.io/badge/Download-Windows_11-0078D4?style=for-the-badge)](https://github.com/lucaslessapacheco/NoMac/releases/latest/download/NoMac-0.16.0-setup.exe)
 [![Downloads](https://img.shields.io/github/downloads/lucaslessapacheco/NoMac/total?style=for-the-badge&label=Downloads&color=8957e5)](https://github.com/lucaslessapacheco/NoMac/releases)
-[![Version 0.15.1](https://img.shields.io/badge/Version-0.15.1-2ea44f?style=for-the-badge)](#download)
+[![Version 0.16.0](https://img.shields.io/badge/Version-0.16.0-2ea44f?style=for-the-badge)](#download)
 [![License GPL 3.0](https://img.shields.io/badge/License-GPL_3.0-blue?style=for-the-badge)](LICENSE)
 [![Sponsor](https://img.shields.io/badge/Sponsor-%E2%9D%A4-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/lucaslessapacheco)
 
@@ -38,10 +38,13 @@ NoMac opens **Xcode (Swift)**, **Flutter**, **Expo** and **React Native** projec
 - **Git**: see what changed, save versions, use branches, and push to or pull from GitHub. AI can write the message.
 - **Works from your own terminal and editor**: `nomac run`, in the project folder, opens any app on the iPhone. With Expo you can also run `npx expo start` in VS Code or any terminal and press `i`. The iPhone opens with your app, as on a Mac, using your Metro: reload and logs stay in your terminal. NoMac does not need to be open.
 - **Live editing** for Flutter and Expo: save the file and the app updates.
-- **Your real iPhone**, for Expo projects: scan a code and the app opens in Expo Go over Wi-Fi, with no cable.
+- **Your real iPhone, with nothing to install or sign**: scan a code and any app, in Swift, Flutter, React Native or Expo, opens in the iPhone's browser over Wi-Fi, with touch. The app keeps running on the computer. Expo projects can also run on the iPhone itself, in Expo Go.
+- **Install on your iPhone**: a GitHub Mac builds the project without any Apple key, NoMac signs it on your computer with your paid developer account and installs it over the USB cable. A finished `.ipa` works too, signed or not.
 - **App Store check**: the Publish tab reads the project in moments and lists what Apple would reject, what to review and what only you can do, each with its rule. With the app running, it also checks the layout of the open screen: text or buttons cut off, under the camera or home bar, overlapping, or too small to tap. Claude or Codex can fix the items, with Undo.
+- **App Store images**: one click, and Claude or Codex walks through the app on the simulated iPhone, picks the screens, draws the background and writes the headlines, the description and the keywords in English, Portuguese or Spanish. Or say how you want it, and choose the screens yourself. NoMac makes the images at the size Apple asks for and saves everything in your Pictures folder. Use it with test data: AI taps the app by itself, and the photos go to your AI account.
 - **Upload guide**: step by step to the App Store without a Mac, through a cloud service. NoMac creates the build file, for Expo's EAS, Codemagic or GitHub Actions, and with Expo it starts the build and upload in a terminal.
 - **Claude and Codex** inside the app, using your own account. Sign in with your browser (Google, email or company account) or with the terminal. The gear next to them sets the model, the effort and the account, from what your account offers. They can change the open project, with Undo. Past conversations stay in the history of each project.
+- **Settings**: language, themes and accounts (Apple, GitHub, Claude and Codex) in one place, on the gear or with Ctrl+,.
 - **Themes**: Dark, Dracula and eight more, or one created by AI from your description.
 - **File icons**: Material by default, Catppuccin, VSCode Icons and four sets of our own.
 - **One-click setup**: NoMac downloads everything it needs.
@@ -53,7 +56,7 @@ NoMac opens **Xcode (Swift)**, **Flutter**, **Expo** and **React Native** projec
 
 ## Download
 
-**[NoMac 0.15.1 for Windows](https://github.com/lucaslessapacheco/NoMac/releases/latest/download/NoMac-0.15.1-setup.exe)** (116 MB)
+**[NoMac 0.16.0 for Windows](https://github.com/lucaslessapacheco/NoMac/releases/latest/download/NoMac-0.16.0-setup.exe)** (116 MB)
 
 It is not code-signed yet, so Windows may show a warning. The app downloads everything else.
 
@@ -65,11 +68,38 @@ You need Windows 11, 8 GB of memory and 20 GB of free disk space. NoMac creates 
 
 ## Your real iPhone
 
-1. Install **Expo Go** from the App Store and put the iPhone on the same Wi-Fi as the computer.
-2. In NoMac, open an Expo project and click **Run**.
-3. Click **Open on my iPhone** and scan the code with the camera.
+### In the browser, for any app
 
-Only the iPhone that scans the code can connect, and access ends when the app stops. If Windows asks, allow NoMac on the network. Some company networks block the connection between devices.
+1. Put the iPhone on the same Wi-Fi as the computer and run the app in NoMac.
+2. Click **Install on my iPhone**, then **Open without installing** and point the iPhone camera at the code.
+3. For full screen, tap Share, then **Add to Home Screen**. The icon keeps working until you change the code.
+
+There is no Apple account, key or signature involved. The app runs on the computer, and the iPhone shows the screen and sends your touches. The round button on the screen has Home, Keyboard and Rotate. This does not test the iPhone's own camera, sensors or speed.
+
+Only someone who scans the code can connect, and access ends when you click **Turn off** or close NoMac. The connection stays inside your network and is not encrypted, so use a network you trust. If Windows asks, allow NoMac on the network. Some company networks block the connection between devices.
+
+### In Expo Go, for Expo projects
+
+Install **Expo Go** from the App Store, choose **In Expo Go** in the same window and scan the code. The app runs on the iPhone itself. Only the iPhone that scans the code can connect, and access ends when the app stops.
+
+### Installed, by cable
+
+Click **Install on my iPhone**. The first time, it asks for three things.
+
+1. **iPhone**: connect the cable, unlock it and tap Trust. If Apple's program that talks to the iPhone is missing, click **Install Apple's program** and allow it (about 40 MB, no need for iTunes).
+2. **Apple account**: you need the paid Apple Developer Program. In App Store Connect, create a team key with the App Manager role, paste the Issuer ID and choose the `.p8` file.
+3. **Build**: connect the project to GitHub, sign in to GitHub (NoMac shows a code, you paste it on GitHub's site) and let NoMac create `.github/workflows/ios-device.yml`. Push it to the main branch. Or choose a finished `.ipa`.
+
+Then **Install** builds, signs and installs. Apps signed this way only open with Developer Mode on, in Settings, Privacy & Security.
+
+What is kept where:
+
+- The Apple key and the certificate stay on your computer, encrypted by Windows for your user account. They are never sent to GitHub. **Disconnect** deletes them from the computer. To revoke the key, use App Store Connect.
+- NoMac only uses Apple's official App Store Connect API and never asks for your Apple ID password. It creates a development certificate, registers your iPhone and the app identifier, and creates one profile per app, named NoMac.
+- GitHub gets no secret. It keeps the unsigned app for one day, and anyone who can see the repository can download it in that time.
+- GitHub Macs are free for public repositories. Private ones use the included monthly allowance of your GitHub plan.
+
+Apps with extensions, such as widgets, cannot be signed yet, and capabilities such as push notifications are not turned on for you.
 
 ## From the terminal
 
@@ -141,7 +171,10 @@ Flutter, Expo and React Native projects are built in a **copy** inside Linux. Th
 - Touch is live: the screen follows your finger while you drag, including the swipe up to go home and the app switcher. Measured on one PC, scrolling draws about 40 to 50 frames per second in Swift and Expo apps, about 30 to 40 in Flutter apps and about 11 on the home screen. Flutter apps draw at 2 pixels per point, so `devicePixelRatio` is 2 instead of 3.
 - Installer: `npm run installer` creates the Windows installer. It is not code-signed yet, so Windows may show a warning.
 - Real iPhone: Expo projects open over Wi-Fi with Expo Go. The connection was checked on the computer side; it has not been confirmed on a physical iPhone yet.
-- Missing: installing Swift, Flutter and React Native apps on a real iPhone, and the mode that runs real iOS.
+- Any app in the iPhone's browser: checked with a page the size of an iPhone on the same computer, where scrolling drew about 53 frames per second and the screen changed about 50 ms after a touch. It has not been confirmed on a physical iPhone yet.
+- Install on the iPhone: a small Swift app and an Expo 58 app were built on a real GitHub Mac, signed by NoMac on Windows with a real Apple account and installed on a real iPhone 15 with iOS 27. The Expo one went from NoMac's button to the iPhone in 3 minutes. Real Flutter and bare React Native builds have not been tested yet, nor has the browser mode on a real iPhone.
+- Experiment, not in NoMac yet: a small UIKit app in Objective-C and Swift was compiled, linked and signed entirely on Windows, with no Mac and no Apple SDK, and it opened on a real iPhone 15. SwiftUI, React Native, Expo and Flutter still need the GitHub Mac.
+- Missing: app extensions, capabilities, and the mode that runs real iOS.
 
 The simulated iPhone is a recreation of iOS, not Apple's iOS. Test on a real iPhone before publishing an app. NoMac is not affiliated with Apple.
 

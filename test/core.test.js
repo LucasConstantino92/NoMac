@@ -592,7 +592,7 @@ test('layout: acha o que está cortado, sob a câmera, sobreposto ou pequeno, e 
   assert.equal(layout('', 'iphone17pro')[0].level, 'voce');
 });
 test('publicar e conta: todo texto tem inglês e espanhol', async () => {
-  const src = (await Promise.all(['core/publish.js', 'core/layout.js', 'core/account.js', 'core/cloud.js'].map((f) => readFile(new URL(`../${f}`, import.meta.url), 'utf8')))).join('\n').replace(/^\s*(\/\/|import).*$/gm, '');
+  const src = (await Promise.all(['core/publish.js', 'core/layout.js', 'core/account.js', 'core/cloud.js', 'core/cable/index.js', 'core/cable/usb.js', 'core/cable/ipa.js', 'ui/cable.js', 'ui/handset.js', 'core/mirror.js', 'core/cable/build.js', 'core/apple/index.js', 'core/apple/api.js', 'core/apple/sign.js'].map((f) => readFile(new URL(`../${f}`, import.meta.url), 'utf8')))).join('\n').replace(/^\s*(\/\/|import).*$/gm, '');
   const texts = [...src.matchAll(/'((?:[^'\\\n]|\\.)*)'/g)].map((m) => m[1]).filter((s) => /^[A-ZÉÍÁÀ][^<]*[a-zçãáéíóú}]\s.*[a-zç]/.test(s) || /[.!]$/.test(s) && / /.test(s));
   assert.ok(texts.length > 60); assert.deepEqual(texts.filter((s) => !table[s]), []);
 });
@@ -690,4 +690,7 @@ test('movimento: confere os graus, guarda como o iPhone está e manda para todos
   const said = [], session = { state: { device: 'on' }, hold(p) { said.push(p); } }, sim = new Simular(session);
   assert.deepEqual(sim.hold({ frente: 45, lado: -90 }), { posicao: [45, 0, -90] }); assert.deepEqual(said, [[45, 0, -90]]);
   assert.throws(() => sim.hold({ girar: 'x' })); assert.throws(() => sim.hold({ frente: 200 }));
+});
+test('terminal à vista: o título vai entre aspas, senão o Windows abre o comando nomac no lugar do PowerShell', async () => {
+  const { terminalArgs } = await import('../core/terminal.js'), a = terminalArgs('oi'); assert.match(a.join(' '), /start "NoMac" powershell\.exe /); assert.ok(a.at(-1).includes(Buffer.from('oi', 'utf16le').toString('base64')));
 });

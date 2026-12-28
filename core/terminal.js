@@ -38,3 +38,7 @@ export function setPath(dir, on, { run = spawn, key = 'Environment' } = {}) {
       .on('error', reject).on('close', (code) => (code === 0 ? resolve() : reject(new Error('Não foi possível mudar os comandos do terminal.'))));
   });
 }
+
+// Abre um terminal à vista com a linha pedida. O título precisa das aspas: sem elas, o start roda o comando "nomac" em vez do PowerShell.
+export const terminalArgs = (line) => ['/d', '/s', '/c', `"start "NoMac" powershell.exe -NoProfile -ExecutionPolicy Bypass -NoExit -EncodedCommand ${Buffer.from(line, 'utf16le').toString('base64')}"`];
+export function showTerminal(line, cwd) { spawn('cmd.exe', terminalArgs(line), { cwd, detached: true, stdio: 'ignore', windowsVerbatimArguments: true }).unref(); }

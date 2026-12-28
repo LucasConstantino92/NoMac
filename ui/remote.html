@@ -1,0 +1,28 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>NoMac</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black"><meta name="apple-mobile-web-app-title" content="NoMac"><meta name="theme-color" content="#000000">
+<link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}[hidden]{display:none!important}
+html,body{margin:0;height:100%;background:#000;color:#f2f2f7;font:17px/1.4 -apple-system,system-ui,sans-serif;overflow:hidden;overscroll-behavior:none;position:fixed;inset:0}
+#tela{position:absolute;touch-action:none;outline:none}
+#aviso{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:8px;padding:32px;text-align:center;background:#000}#aviso p{margin:0;max-width:280px;color:#a1a1a8;text-wrap:balance}#aviso b{font-size:20px}
+#dica{position:absolute;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));display:flex;gap:12px;align-items:center;padding:12px 12px 12px 16px;border-radius:16px;background:#1c1c1e;font-size:15px}#dica span{flex:1}
+button{font:inherit;color:inherit;border:0;background:none;min-height:44px;padding:0 14px;border-radius:12px}button:active{background:#ffffff1f}
+#dica button{color:#6cb0ff;font-weight:600}
+#bolha{position:absolute;right:6px;top:55%;width:44px;height:44px;min-height:0;padding:0;border-radius:50%;background:#8080858c;border:8px solid transparent;background-clip:padding-box;touch-action:none;box-shadow:inset 0 0 0 2px #ffffff8c}
+#menu{position:absolute;inset:0;background:#0006}#menu div{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:250px;padding:6px;border-radius:18px;background:#2c2c2e}#menu button{display:block;width:100%;text-align:left}
+#texto{position:absolute;left:0;top:0;width:1px;height:1px;opacity:0;border:0;padding:0;font-size:16px;-webkit-user-select:text;user-select:text}
+</style></head>
+<body>
+<canvas id="tela" width="1" height="1"></canvas>
+<div id="aviso" role="status"><b data-liga="{{Conectando…}}" data-fora="{{Sem contato com o NoMac}}" data-parado="{{Nenhum app aberto}}"></b><p data-liga="" data-fora="{{Confira se o iPhone está no mesmo Wi-Fi do computador e se o NoMac está aberto.}}" data-parado="{{Rode o app no NoMac. Ele aparece aqui sozinho.}}"></p></div>
+<button id="bolha" aria-label="{{Mais}}" hidden></button>
+<div id="dica" hidden><span>{{Para ver em tela cheia, toque em Compartilhar e em Adicionar à Tela de Início.}}</span><button>{{Entendi}}</button></div>
+<div id="menu" hidden><div><button data-go="home">{{Início}}</button><button id="escrever">{{Teclado}}</button><button data-go="rotate">{{Girar}}</button></div></div>
+<textarea id="texto" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" aria-hidden="true" tabindex="-1"></textarea>
+<script src="remote.js"></script>
+</body>
+</html>

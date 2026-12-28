@@ -49,7 +49,7 @@ export function createSimulator({ api, tr, el, attempt, state, openFile, showPan
   }
   $('abrir-simular').onclick = attempt(async () => {
     const r = await api('sim'); places = r.places; letters = r.letters; hand = r.posicao; camera = r.camera; build(); place(r.place, r.move); box.showPopover();
-    const a = $('palco').getBoundingClientRect(), b = box.getBoundingClientRect(); box.style.left = `${Math.max(8, a.left - b.width - 8)}px`; box.style.top = `${Math.max(8, innerHeight - b.height - 12)}px`; $('sim-titulo').focus();
+    const a = $('palco').getBoundingClientRect(), b = box.getBoundingClientRect(); box.style.left = `${Math.max(8, a.left - b.width - 8)}px`; box.style.top = `${Math.max(8, Math.min(a.top, innerHeight - b.height - 12))}px`; $('sim-titulo').focus();
   });
 
   /* ---------- Falhas ---------- */

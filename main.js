@@ -1,12 +1,13 @@
 import { spawn, spawnSync } from 'node:child_process';
+import { readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { app, BrowserWindow, dialog, Menu, nativeTheme, screen, shell as os } from 'electron';
+import { app, BrowserWindow, dialog, Menu, nativeTheme, safeStorage, screen, shell as os } from 'electron';
 import { find } from './core/assist.js';
 import { createIsim } from './core/isim.js';
 import { Session } from './core/session.js';
 import { createStore } from './core/store.js';
-import { dropBridge, setPath, writeBridge } from './core/terminal.js';
+import { dropBridge, setPath, showTerminal, writeBridge } from './core/terminal.js';
 import { createServer } from './server.js';
 import { BUTTON, hasButton } from './ui/iphone.js';
 import { complete, pick } from './ui/themes.js';
@@ -22,6 +23,14 @@ const session = new Session(engine);
 const shell = {
   pick: async (title) => (await dialog.showOpenDialog(win, { title, properties: ['openDirectory', 'createDirectory'] })).filePaths[0] ?? null,
   media: async () => (await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'JPG, PNG, HEIC, MP4, MOV', extensions: ['jpg', 'jpeg', 'png', 'webp', 'heic', 'gif', 'mp4', 'mov', 'm4v', 'webm', 'mkv', 'avi'] }] })).filePaths[0] ?? null,
+  p8: async () => (await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'AuthKey (.p8)', extensions: ['p8'] }] })).filePaths[0] ?? null,
+  // A chave da Apple, cifrada pelo Windows para esta conta deste computador. Nunca vai para o disco em aberto.
+  vault: {
+    file: () => path.join(app.getPath('userData'), 'conta-apple.bin'),
+    async read() { const b = await readFile(this.file()).catch(() => null); if (!b) return null; try { return JSON.parse(safeStorage.decryptString(b)); } catch { throw new Error('O Windows não conseguiu abrir a chave guardada. Ligue a conta da Apple de novo.'); } },
+    async write(v) { if (!v) return rm(this.file(), { force: true }); if (!safeStorage.isEncryptionAvailable()) throw new Error('O Windows não está cifrando dados nesta conta, então o NoMac não guarda a chave.'); await writeFile(this.file(), safeStorage.encryptString(JSON.stringify(v))); },
+  },
+  ipa: async () => (await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'iPhone (.ipa)', extensions: ['ipa'] }] })).filePaths[0] ?? null,
   reveal: (dir) => os.openPath(dir),
   trash: (file) => os.trashItem(file).catch(() => { throw new Error('Não foi possível mandar para a Lixeira. Nada foi apagado.'); }),
   browse: (url) => os.openExternal(url),
@@ -29,14 +38,19 @@ const shell = {
   login: async (who) => {
     const file = await find(who), [id, pkg] = { claude: ['Anthropic.ClaudeCode', '@anthropic-ai/claude-code'], codex: ['OpenAI.Codex', '@openai/codex'] }[who];
     const line = file ? `& '${file.replaceAll("'", "''")}' ${who === 'claude' ? 'auth login' : 'login'}` : `if (Get-Command winget -ErrorAction SilentlyContinue) { winget install --id ${id} -e --source winget } else { npm install -g ${pkg} }`;
-    spawn('cmd.exe', ['/c', 'start', 'NoMac', 'powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-NoExit', '-EncodedCommand', Buffer.from(line, 'utf16le').toString('base64')], { cwd: app.getPath('home'), detached: true, stdio: 'ignore' }).unref();
+    showTerminal(line, app.getPath('home'));
+  },
+  // O programa da Apple que fala com o iPhone no cabo: baixado do site dela pelo winget, numa janela à vista. O Windows pede a permissão.
+  support: () => {
+    const line = "if (Get-Command winget -ErrorAction SilentlyContinue) { winget install --id Apple.AppleMobileDeviceSupport -e --source winget } else { Start-Process 'https://www.apple.com/itunes/download/win64' }";
+    showTerminal(line, app.getPath('home'));
   },
   photos: () => path.join(app.getPath('pictures'), 'NoMac'),
   // O programa oficial da Expo, num terminal à vista: é nele que a pessoa entra nas contas dela. Sem Git, ele envia a pasta como está.
   cloud: (dir, { git }) => {
     const words = { pt: 'Falta o Node.js. Instale em https://nodejs.org e tente de novo.', en: 'Node.js is missing. Install it from https://nodejs.org and try again.', es: 'Falta Node.js. Instálalo desde https://nodejs.org e inténtalo de nuevo.' };
     const line = `if (Get-Command npx -ErrorAction SilentlyContinue) { ${git ? '' : "$env:EAS_NO_VCS='1'; "}npx --yes eas-cli@latest build --platform ios --profile production --auto-submit } else { Write-Host '${words[session.lang] ?? words.en}' }`;
-    spawn('cmd.exe', ['/c', 'start', 'NoMac', 'powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-NoExit', '-EncodedCommand', Buffer.from(line, 'utf16le').toString('base64')], { cwd: dir, detached: true, stdio: 'ignore' }).unref();
+    showTerminal(line, dir);
   },
   home: path.join(process.env.LOCALAPPDATA ?? app.getPath('userData'), 'NoMac'),
   // Só a instalação do WSL precisa de administrador: o Windows mostra a pergunta dele. Devolve false se a pessoa recusar.

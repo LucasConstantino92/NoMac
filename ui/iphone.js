@@ -1,4 +1,5 @@
 // Aparelhos com botão de início: borda dos lados e das pontas, em fração do lado menor da tela (as mesmas de style.css, device.css e main.js).
+import { toBase64, toBlob } from './png.js';
 export const BUTTON = { side: 0.076, end: 0.294 }, hasButton = (id) => id === 'iphonese';
 
 // Lê os quadros de uma conexão (core/screen.js) e entrega os que chegaram juntos. marked: cada quadro traz na frente de qual aparelho é.
@@ -134,7 +135,7 @@ export function createPhone({ screen, api: call, token, model, radius = () => 0,
     fillCorners(p, c.width, c.height, radius() ?? 0);
     return c;
   }
-  const photo = (name) => still().toBlob((b) => save(b, `${name}.png`));
+  const photo = (name) => toBlob(still()).then((b) => save(b, `${name}.png`));
   function save(b, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
   // Vídeo da tela, em MP4 quando o Windows sabe gravar assim. Girar o aparelho no meio não corta: a imagem se ajusta ao quadro.
   let film = null;
@@ -151,5 +152,5 @@ export function createPhone({ screen, api: call, token, model, radius = () => 0,
     tape.start(1000); film = { draw: paint, stop: () => { if (tape.state !== 'inactive') { paint(); setTimeout(() => tape.stop(), 120); } } };
     return film;
   }
-  return { send, draw, readScreen, photo, still: () => still().toDataURL('image/png').split(',')[1], record, get filming() { return !!film; } };
+  return { send, draw, readScreen, photo, still: () => toBase64(still()), record, get filming() { return !!film; } };
 }

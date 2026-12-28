@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { argsFor, ASSISTANTS, command, find, parse } from './assist.js';
@@ -13,15 +13,19 @@ codigo: palavra reservada, texto entre aspas, comentário (discreto), número, t
 Se a pessoa citar algo real (um lugar, um time, um filme), parta das cores que todos ligam a ele. O nome vai no idioma do pedido.`;
 
 // Uma pergunta só à IA. Roda numa pasta vazia, só de leitura, longe do projeto da pessoa.
-export async function once({ who, prompt, run = command, locate = find, wait = 120000 }) {
+export async function once({ who, prompt, run = command, locate = find, wait = 120000, images = [], effort }) {
   const name = ASSISTANTS.find(([id]) => id === who)?.[1];
   if (!name) throw new Error('Assistente desconhecido.');
   const exe = await locate(who);
   if (!exe) throw new Error(`O ${name} não está instalado neste computador.`);
-  const cwd = await mkdtemp(path.join(os.tmpdir(), 'nomac-ia-'));
+  const cwd = await realpath(await mkdtemp(path.join(os.tmpdir(), 'nomac-ia-')));      // sem o nome curto do Windows (LUCAS~1): com ele o Claude acha que a foto está fora da pasta
   let out = '', error = null, late = false;
   try {
-    const p = run(exe, argsFor(who, { edit: false }), { cwd, input: prompt, onLine: (l) => { const e = parse(who, l); if (e.delta) out += e.delta; if (e.error) error = e.error; } });
+    // As fotos ficam na pasta temporária: o Claude lê com a ferramenta dele, o Codex recebe pela linha de comando.
+    for (const f of images) await writeFile(path.join(cwd, f.name), f.data);
+    const args = argsFor(who, { edit: false, effort }); if (images.length && who === 'codex') args.splice(1, 0, ...images.flatMap((f) => ['-i', f.name]));
+    if (images.length && who === 'claude') prompt += `\n\nAs fotos estão nesta pasta. Leia todas: ${images.map((f) => f.name).join(', ')}`;
+    const p = run(exe, args, { cwd, input: prompt, onLine: (l) => { const e = parse(who, l); if (e.delta) out += e.delta; if (e.error) error = e.error; } });
     const timer = setTimeout(() => { late = true; p.kill(); }, wait), r = await p.done;
     clearTimeout(timer);
     if (late) throw new Error('A IA demorou demais. Tente de novo.');

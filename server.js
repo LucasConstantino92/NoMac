@@ -20,6 +20,12 @@ import { argsFor, Assist, ASSISTANTS } from './core/assist.js';
 import { Conta } from './core/account.js';
 import { link, review } from './core/publish.js';
 import * as cloud from './core/cloud.js';
+import { Signer } from './core/apple/index.js';
+import { Builds } from './core/cable/build.js';
+import { Cable } from './core/cable/index.js';
+import * as listing from './core/listing.js';
+import { Github, PAGE as GITHUB } from './core/github.js';
+import { Mirror } from './core/mirror.js';
 import { news, PAGE } from './core/news.js';
 import { issue, report } from './core/report.js';
 import { Medidor } from './core/profiler.js';
@@ -38,6 +44,10 @@ const CSP = "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'u
 // shell: o que depende da janela do Windows (escolher pasta, abrir terminal), dado por main.js.
 export function createServer({ session, engine, store, shell, assist = new Assist(session, { chats: store.chats?.() }), ide = new Ide(session), token = randomBytes(24).toString('hex') }) {
   const conta = new Conta({ browse: shell.browse, notify: (e) => session.emit('event', { type: 'login', ...e }) });
+  const signer = shell.vault ? new Signer({ vault: shell.vault }) : null;
+  const builds = new Builds({ line: (l) => session.line(l) }), cable = new Cable({ signer, builds, notify: (e) => session.emit('event', { type: 'cabo', ...e }) });
+  const github = new Github({ notify: (e) => session.emit('event', { type: 'github', ...e }) });
+  const mirror = new Mirror({ session, store });
   const sim = new Simular(session), git = new Git();
   const debug = new Depurador({ session, engine, store }), medidor = new Medidor({ session, engine });
   const same = (t) => typeof t === 'string' && t.length === token.length && timingSafeEqual(Buffer.from(t), Buffer.from(token));
@@ -121,6 +131,7 @@ export function createServer({ session, engine, store, shell, assist = new Assis
       return { next: said, lines: n ? session.log.slice(-n) : [], task: s.task, device: s.device, error: s.error, live: !!session.live, dir: s.project?.dir ?? null };
     },
     'POST terminal/path': async ({ on }) => { await shell.terminal(!!on); store.put?.('terminal', !!on); return {}; },
+    'POST lateral': ({ width }) => { store.put?.('lateral', Number.isFinite(width) ? Math.max(170, Math.min(2000, Math.round(width))) : null); return {}; },
     'POST solto': async ({ on }) => { store.put?.('solto', !!on); shell.arrange?.({ focus: true }); return {}; },
     'POST phone/shape': async (b) => { shell.shape?.(b); return {}; },
     'POST theme': ({ id }) => { if (id !== 'auto' && ![...THEMES, ...store.themes()].some((t) => t.id === id)) throw new Error('Tema desconhecido.'); store.setTheme(id); return painted(); },
@@ -128,7 +139,7 @@ export function createServer({ session, engine, store, shell, assist = new Assis
     'POST theme/new': async ({ who, text }) => { store.addTheme({ ...await invent({ who, text }), id: `meu-${randomBytes(6).toString('hex')}` }); return painted(); },
     'POST theme/delete': ({ id }) => { store.dropTheme(id); return painted(); },
     'POST lang': async ({ lang }) => { if (!['pt', 'en', 'es'].includes(lang)) throw new Error('Idioma desconhecido.'); store.setLang(lang); session.lang = lang; return {}; },
-    'GET init': async () => ({ state: session.state, log: session.log, devices: DEVICES, recent: store.recent(), ...looks(), icons: store.icons?.() ?? 'material', setup: store.setup?.() ?? null, assist: assist.view, device: device(), topo: !!store.get?.('topo'), terminal: shell.terminal ? store.get?.('terminal') ?? null : undefined, lang: store.lang?.() ?? null, ia: store.get?.('ia') ?? {} }),
+    'GET init': async () => ({ state: session.state, log: session.log, devices: DEVICES, recent: store.recent(), ...looks(), icons: store.icons?.() ?? 'material', setup: store.setup?.() ?? null, assist: assist.view, device: device(), lateral: store.get?.('lateral') ?? null, version: VERSION, topo: !!store.get?.('topo'), terminal: shell.terminal ? store.get?.('terminal') ?? null : undefined, lang: store.lang?.() ?? null, ia: store.get?.('ia') ?? {} }),
     'GET doctor': () => diagnose(engine),
     'GET report': async () => report({ version: VERSION, state: session.state, log: session.log, engine: await engine.check().catch(() => null) }),
     'POST report': ({ title, what, text }) => { shell.browse(issue({ title: String(title ?? '').slice(0, 200), what: String(what ?? '').slice(0, 2000), text: String(text ?? '') })); return {}; },
@@ -180,7 +191,25 @@ export function createServer({ session, engine, store, shell, assist = new Assis
     'POST run': async (b) => { const o = options(b); session.need(); session.launch(o); return {}; },
     'POST preview': async (b) => session.preview({ ...options(b), file: String(b.file ?? ''), dark: !!b.dark }),
     'POST power': async (b) => { await session.power(options(b).device); return {}; },
+    'POST mirror': async ({ on, renew }) => { if (renew) await mirror.renew(); else if (on) await mirror.open(); else mirror.close(); return {}; },
     'POST celular': async ({ on }) => { if (on) await session.shareLive(); else session.unshare(); return {}; },
+    'GET cable': () => cable.status(),
+    'POST cable/pick': async () => cable.pick(await shell.ipa()),
+    'POST apple/connect': async ({ issuer }) => { const f = await shell.p8(); if (f) await signer.connect(f, issuer); return {}; },
+    'POST apple/forget': async () => { await signer.forget(); return {}; },
+    'POST cable/support': async () => { await shell.support(); return {}; },
+    'POST cable/clear': () => cable.clear(),
+    'POST cable/plan': async () => { const p = own(), s = await git.status(p.dir).catch(() => ({})); return builds.plan(p, { remote: s.remote, dirty: !!(s.files?.length || s.ahead || !s.upstream) }); },
+    'POST github/login': () => { github.begin(); return {}; },
+    'POST github/open': async () => { await shell.browse(GITHUB); return {}; },
+    'POST github/cancel': () => { github.cancel(); return {}; },
+    'GET contas': async () => ({ apple: signer ? await signer.state().catch((e) => ({ ready: false, why: e.message })) : null, github: await github.state() }),
+    'POST cable/build': async ({ id }) => {
+      const p = own(), s = await git.status(p.dir), plan = await builds.plan(p, { remote: s.remote }); if (!plan.ready) throw new Error('Ainda falta um passo para montar na nuvem.');
+      return cable.build(id, { repo: plan.repo, branch: s.upstream?.replace(/^[^/]+\//, ''), to: path.join(shell.home, 'iphone') });
+    },
+    'POST cable/cancel': async () => { await builds.cancel(); return {}; },
+    'POST cable/install': ({ id }) => cable.install(id),
     'POST test': async (b) => {
       const o = options(b); session.need();
       if (!o.scheme) throw new Error('Escolha um esquema para testar.');
@@ -268,6 +297,14 @@ export function createServer({ session, engine, store, shell, assist = new Assis
       const to = path.join(shell.photos(), path.basename(dir())), name = `${d[1]} ${b.readUInt32BE(16)}x${b.readUInt32BE(20)} ${at}.png`;
       await mkdir(to, { recursive: true }); await writeFile(path.join(to, name), b); return { name };
     },
+    // Página da App Store: textos da IA, imagens e ficha. Cada vez que salva é uma pasta nova.
+    'POST listing/write': ({ who, lang, shots, note, before }) => listing.write({ who, lang, shots, note, before, project: own() }),
+    'POST listing/next': ({ who, shots }) => listing.next({ who, shots }),
+    'POST listing/image': async ({ lang, at, i, png }) => {
+      const to = listing.folder(shell.photos(), dir(), lang, at), b = Buffer.from(String(png ?? ''), 'base64'); if (b.toString('latin1', 1, 4) !== 'PNG' || !Number.isInteger(i) || i < 1 || i > 10) throw new Error('Não foi possível salvar as imagens.');
+      await mkdir(to, { recursive: true }); await writeFile(path.join(to, `${String(i).padStart(2, '0')}.png`), b); return {};
+    },
+    'POST listing/text': async ({ lang, at, text }) => { const to = listing.folder(shell.photos(), dir(), lang, at); await mkdir(to, { recursive: true }); await writeFile(path.join(to, 'App Store.txt'), String(text ?? '').slice(0, 9000)); await shell.reveal(to); return {}; },
     'POST photos/open': async () => { await shell.reveal(path.join(shell.photos(), path.basename(dir()))); return {}; },
     'POST input': async ({ cmd, toque, model }) => { if (typeof cmd === 'string' && cmd.length < 5000) session.input(cmd, model); if (Array.isArray(toque) && toque.length < 200) session.touch(toque, model); return {}; },
     'POST sizes': async ({ ids }) => {
@@ -333,7 +370,7 @@ export function createServer({ session, engine, store, shell, assist = new Assis
       const handler = api[`${req.method} ${name}`];
       if (!handler) return send(404, { error: 'Não encontrado.' });
       const chunks = []; let size = 0;
-      for await (const c of req) { chunks.push(c); if ((size += c.length) > (name === 'photos' ? 40e6 : 5e6)) return send(413, { error: 'Pedido grande demais.' }); }
+      for await (const c of req) { chunks.push(c); if ((size += c.length) > (/^(photos|listing\/\w+)$/.test(name) ? 40e6 : 5e6)) return send(413, { error: 'Pedido grande demais.' }); }
       let result;
       try { result = await handler(size ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}); }
       catch (e) { return send(400, { error: e.message }); }

@@ -495,3 +495,18 @@ __attribute__((constructor)) static void nm_nomesInternos(void) {
   if (![UIWindow instancesRespondToSelector:NSSelectorFromString(@"firstResponder")])
     class_addMethod(UIWindow.class, NSSelectorFromString(@"firstResponder"), imp_implementationWithBlock(^id(UIWindow *w) { return nm_comTeclado(w); }), "@@:");
 }
+
+// Deitado, o iPhone afasta as teclas do recorte da câmera. O motor usa a largura toda, e o recorte cobria as primeiras letras.
+// Um app pode trazer este ajuste por dois caminhos (Swift e React Native): só o primeiro vale.
+__attribute__((constructor)) static void nm_tecladoDeitado(void) {
+  Class teclas = objc_getClass("__IsimKeyboardKeys"); SEL qual = @selector(setFrame:), feito = sel_registerName("nomac_tecladoDeitado");
+  if (!teclas || class_getInstanceMethod(teclas, feito)) return;
+  Method m = class_getInstanceMethod(teclas, qual); void (*real)(id, SEL, CGRect) = (void (*)(id, SEL, CGRect))method_getImplementation(m);
+  class_addMethod(teclas, feito, imp_implementationWithBlock(^(id v) {}), "v@:");
+  class_replaceMethod(teclas, qual, imp_implementationWithBlock(^(UIView *v, CGRect f) {
+    CGRect tela = UIScreen.mainScreen.bounds; CGFloat lado = 0;
+    if (tela.size.width > tela.size.height && f.origin.x == 0 && f.size.width >= tela.size.width && UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone)
+      for (UIWindow *w in UIApplication.sharedApplication.windows) lado = MAX(lado, MAX(w.safeAreaInsets.left, w.safeAreaInsets.right));
+    real(v, qual, CGRectInset(f, lado, 0));
+  }), method_getTypeEncoding(m));
+}

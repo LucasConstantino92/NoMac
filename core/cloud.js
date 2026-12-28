@@ -4,7 +4,7 @@ import path from 'node:path';
 import { expoFacts, native } from './publish.js';
 
 // O envio final: a Apple só aceita app montado em um Mac, e estes serviços fazem isso na nuvem deles. O NoMac cria o arquivo de configuração e mostra o caminho; conta, senha e pagamento são da pessoa com cada serviço.
-const FILE = { eas: 'eas.json', codemagic: 'codemagic.yaml', actions: '.github/workflows/ios-app-store.yml' };
+const FILE = { eas: 'eas.json', codemagic: 'codemagic.yaml', actions: '.github/workflows/ios-app-store.yml', device: '.github/workflows/ios-device.yml' };
 export const KEY = 'NoMac';      // nome que a pessoa dá à chave da Apple no Codemagic
 const there = (f) => access(f).then(() => true, () => false);
 const okId = (id) => /^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/.test(id ?? '') && !/^(com|org)\.example\b|^com\.anonymous\b|^org\.reactjs\b/.test(id);
@@ -53,29 +53,45 @@ ${steps.join('\n')}
 
 // Mesmo caminho, num Mac do GitHub: as ferramentas abertas do Codemagic criam o certificado e o perfil com a chave da Apple. Só os dois passos que falam com a Apple recebem os segredos.
 const TOOLS = '0.73.4', SECRETS = ['APP_STORE_CONNECT_ISSUER_ID', 'APP_STORE_CONNECT_KEY_IDENTIFIER', 'APP_STORE_CONNECT_PRIVATE_KEY'], CERT = 'CERTIFICATE_PRIVATE_KEY';
-export function actions({ kind, id, container, scheme, pods, npm }) {
+export const APP = 'NoMac-ipa';
+// device: monta sem assinar e guarda o app por um dia. O NoMac baixa, assina no computador da pessoa e instala pelo cabo, então o GitHub não recebe chave nenhuma.
+export function actions({ kind, id, container, scheme, pods, npm, device }) {
   const sh = (s) => `'${s.replaceAll("'", "'\\''")}'`, run = (name, lines, secrets = []) => `      - name: ${name}\n${secrets.length ? `        env:\n${secrets.map((s) => `          ${s}: \${{ secrets.${s} }}\n`).join('')}` : ''}        run: |\n${lines.map((l) => `          ${l}`).join('\n')}`;
   const uses = (what, ...opts) => `      - uses: ${what}${opts.length ? `\n        with:\n${opts.map((o) => `          ${o}`).join('\n')}` : ''}`, bare = kind === 'expo' && !container, ios = kind === 'xcode' ? '' : 'ios/';
   const where = bare ? '--workspace "ios/$APP.xcworkspace" --scheme "$APP"' : container && `${container.endsWith('.xcworkspace') ? '--workspace' : '--project'} ${sh(`${ios}${container}`)} --scheme ${sh(scheme)}`;
   const build = kind === 'flutter' ? ['flutter build ipa --release --build-number="$GITHUB_RUN_NUMBER" --export-options-plist="$HOME/export_options.plist"']
     : [...(bare ? [`APP=$(basename ios/*.xcworkspace .xcworkspace)`, '/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $GITHUB_RUN_NUMBER" "ios/$APP/Info.plist"'] : []),
       `xcode-project build-ipa ${where} --disable-xcpretty --archive-xcargs "CURRENT_PROJECT_VERSION=$GITHUB_RUN_NUMBER"`];
+  const raw = kind === 'flutter' ? ['flutter build ios --release --no-codesign', 'OUT=build/ios/iphoneos']
+    : [...(bare ? [`APP=$(basename ios/*.xcworkspace .xcworkspace)`] : []), `xcodebuild ${where?.replace('--workspace', '-workspace').replace('--project', '-project').replace('--scheme', '-scheme')} -configuration Release -destination 'generic/platform=iOS' -derivedDataPath build/nomac CODE_SIGNING_ALLOWED=NO build`, 'OUT=build/nomac/Build/Products/Release-iphoneos'];
   const steps = [uses('actions/checkout@v7'),
     ...(npm ? [uses('actions/setup-node@v7', 'node-version: 24'), run('Packages', [npm])] : []),
     ...(kind === 'flutter' ? [uses('subosito/flutter-action@v2', 'channel: stable'), run('Packages', ['flutter pub get'])] : []),
     ...(bare ? [run('iOS project', ['npx expo prebuild --platform ios --no-install'])] : []),
     ...(pods || bare ? [run('CocoaPods', [ios ? 'cd ios && pod install' : 'pod install'])] : []),
+    ...(device ? [run('Build', [...raw, 'mkdir -p build/nomac-ipa/Payload', 'cp -R "$(ls -d "$OUT"/*.app | head -1)" build/nomac-ipa/Payload/', 'cd build/nomac-ipa && zip -qry App.ipa Payload']), uses('actions/upload-artifact@v7', `name: ${APP}`, 'path: build/nomac-ipa/App.ipa', 'if-no-files-found: error', 'retention-days: 1')] : [
     run(`Signing tools`, [`pipx install codemagic-cli-tools==${TOOLS}`, 'gem list -i xcodeproj > /dev/null || gem install xcodeproj']),
     run('Signing', ['keychain initialize', `app-store-connect fetch-signing-files ${sh(id)} --type IOS_APP_STORE --create`, 'keychain add-certificates', 'xcode-project use-profiles'], [...SECRETS, CERT]),
     run('Build', build),
-    run(`Send to TestFlight`, ['app-store-connect publish --path build/ios/ipa/*.ipa'], SECRETS)];
-  return `# Created by NoMac. Builds the iPhone app on a GitHub Mac and sends it to TestFlight.
+    run(`Send to TestFlight`, ['app-store-connect publish --path build/ios/ipa/*.ipa'], SECRETS)])];
+  const head = device ? `# Created by NoMac. Builds the app on a GitHub Mac without signing it. No Apple key is used or stored here.
+# NoMac starts it, downloads the app, signs it on your own computer and installs it over the cable.
+name: iPhone, my device
+run-name: iPhone, my device \${{ inputs.tag }}
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Lets NoMac find this run
+        required: false
+` : null;
+  return `${head ?? `# Created by NoMac. Builds the iPhone app on a GitHub Mac and sends it to TestFlight.
 # It only runs when you start it: repository page, Actions, "iPhone, App Store", Run workflow.
 name: iPhone, App Store
 on: workflow_dispatch
-permissions:
+`}permissions:
   contents: read
-concurrency: ios-app-store
+concurrency: ${device ? 'ios-device' : 'ios-app-store'}
 jobs:
   ios:
     runs-on: macos-26
@@ -89,9 +105,13 @@ ${steps.join('\n')}
 }
 // A chave que assina o certificado nasce aqui e vai para a área de transferência; o NoMac não guarda.
 export const newKey = () => generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } }).privateKey;
+export function repoOf(remote) {
+  const m = /^(?:https:\/\/(?:www\.)?github\.com\/|(?:ssh:\/\/)?git@github\.com[:/])([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/i.exec(remote ?? '');
+  return m ? `${m[1]}/${m[2]}` : null;
+}
 export function onGithub(remote, id) {
-  const m = /^(?:https:\/\/(?:www\.)?github\.com\/|(?:ssh:\/\/)?git@github\.com[:/])([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/i.exec(remote ?? ''), page = { segredos: 'settings/secrets/actions', acoes: 'actions/workflows/ios-app-store.yml' }[id];
-  return m && page ? `https://github.com/${m[1]}/${m[2]}/${page}` : null;
+  const repo = repoOf(remote), page = { segredos: 'settings/secrets/actions', acoes: 'actions/workflows/ios-app-store.yml' }[id];
+  return repo && page ? `https://github.com/${repo}/${page}` : null;
 }
 
 const services = (p) => [p.kind === 'expo' ? 'eas' : 'codemagic', 'actions'];
@@ -126,16 +146,16 @@ async function inside(dir) {
 const install = (names) => (names.includes('pnpm-lock.yaml') ? 'npx --yes pnpm install --frozen-lockfile' : names.includes('bun.lock') || names.includes('bun.lockb') ? 'npx --yes bun install --frozen-lockfile'
   : names.includes('yarn.lock') ? 'yarn install --frozen-lockfile' : names.includes('package-lock.json') ? 'npm ci' : 'npm install');
 export async function prepare(project, { scheme, service } = {}) {
-  const who = await choose(project, service), out = path.join(project.dir, FILE[who]), { id, names, ios } = await facts(project);
-  if (!okId(id)) throw new Error('Antes, troque o identificador do app pelo da sua empresa. Ele está na lista acima.');
+  const device = service === 'device', who = device ? 'device' : await choose(project, service), mac = device || who === 'actions', out = path.join(project.dir, FILE[who]), { id, names, ios } = await facts(project);
+  if (!okId(id)) throw new Error(device ? 'Antes, troque o identificador do app pelo da sua empresa, nos ajustes do app.' : 'Antes, troque o identificador do app pelo da sua empresa. Ele está na lista acima.');
   let text = EAS;
-  if (who === 'actions' && await inside(project.dir)) throw new Error('O app está dentro de um repositório maior, e o GitHub só lê esse arquivo na pasta principal dele. Use o outro serviço, ou deixe o app em um repositório próprio.');
+  if (mac && await inside(project.dir)) throw new Error('O app está dentro de um repositório maior, e o GitHub só lê esse arquivo na pasta principal dele. Use o outro serviço, ou deixe o app em um repositório próprio.');
   if (who !== 'eas') {
     const { kind } = project, xcode = kind === 'xcode' ? names : ios, proj = xcode.find((n) => n.endsWith('.xcodeproj') && n !== 'Pods.xcodeproj'), pods = xcode.includes('Podfile');
-    const container = kind === 'xcode' ? project.container : pods ? proj?.replace('.xcodeproj', '.xcworkspace') : proj, bare = who === 'actions' && kind === 'expo' && !container; if (!container && !bare) throw new Error('Falta a pasta ios com o projeto do Xcode.');
+    const container = kind === 'xcode' ? project.container : pods ? proj?.replace('.xcodeproj', '.xcworkspace') : proj, bare = mac && kind === 'expo' && !container; if (!container && !bare) throw new Error('Falta a pasta ios com o projeto do Xcode.');
     const npm = kind === 'react-native' || kind === 'expo' ? install(names) : null;
-    text = (who === 'actions' ? actions : codemagic)({ kind, id, container, scheme: bare ? null : scheme || container.replace(/\.xc\w+$/, ''), pods, npm });
-    if (who === 'actions') await mkdir(path.dirname(out), { recursive: true });
+    text = (mac ? actions : codemagic)({ device, kind, id, container, scheme: bare ? null : scheme || container.replace(/\.xc\w+$/, ''), pods, npm });
+    if (mac) await mkdir(path.dirname(out), { recursive: true });
   }
   await writeFile(out, text, { flag: 'wx' }).catch((e) => { throw e.code === 'EEXIST' ? new Error('O arquivo já existe.') : e; });
   return { path: FILE[who] };

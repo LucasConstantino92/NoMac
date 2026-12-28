@@ -10,6 +10,10 @@ import { createPerf } from './performance.js';
 import { createSimulator } from './simulate.js';
 import { createPhone, hasButton } from './iphone.js';
 import { createCloud } from './cloud.js';
+import { createCable } from './cable.js';
+import { createListing } from './listing.js';
+import { createPrefs } from './prefs.js';
+import { createHandset } from './handset.js';
 import { createNewApp } from './create.js';
 import { LANGS, current as lang, guess, localize, setLang, tr } from '/strings.js';
 const $ = (id) => document.getElementById(id);
@@ -178,24 +182,31 @@ async function enterProject() {
 
 /* ---------- iPhone ---------- */
 const screen = $('tela');
-const { send, readScreen, photo, record } = createPhone({ screen, api, token, radius: () => devices.find(([id]) => id === state.modelo)?.[2], onShape: (r) => { $('aparelho').style.setProperty('--razao', r); $('aparelho').classList.toggle('deitado', r > 1); } });
+const { send, readScreen, photo, record, still } = createPhone({ screen, api, token, radius: () => devices.find(([id]) => id === state.modelo)?.[2], onShape: (r) => { $('aparelho').style.setProperty('--razao', r); $('aparelho').classList.toggle('deitado', r > 1); } });
 let locked = false, night = false;
 all('[data-cmd]').forEach((b) => { b.onclick = () => send(b.dataset.cmd); });
+const named = (id, text) => { $(id).title = tr(text); $(id).setAttribute('aria-label', tr(text)); };
 $('bloquear').onclick = () => { locked = !locked; send(locked ? 'lock' : 'unlock'); render(); };
 $('tema').onclick = () => { night = !night; send(`appearance ${night ? 'dark' : 'light'}`); render(); };
-click('no-iphone', async () => { await api('celular', { on: true }); $('celular').showModal(); }); click('celular-parar', () => api('celular', { on: false })); $('celular-fechar').onclick = () => $('celular').close();
+
 $('foto').onclick = () => photo(state.project?.name ?? 'iPhone');
 let filming = null, filmClock = null;
 function film() {
   if (filming) return filming.stop();
-  const t0 = Date.now(), tell = () => { const s = Math.floor((Date.now() - t0) / 1000); $('gravar').textContent = `${tr('Parar')} ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
-  filming = record(state.project?.name ?? 'iPhone', () => { clearInterval(filmClock); filming = null; $('gravar').textContent = tr('Gravar'); $('gravar').classList.remove('gravando'); });
-  $('gravar').classList.add('gravando'); tell(); filmClock = setInterval(tell, 500);
+  const t0 = Date.now(), tell = () => { const s = Math.floor((Date.now() - t0) / 1000); $('gravar').lastChild.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+  filming = record(state.project?.name ?? 'iPhone', () => { clearInterval(filmClock); filming = null; $('gravar').lastChild.textContent = ''; $('gravar').classList.remove('gravando'); named('gravar', 'Gravar um vídeo da tela'); });
+  $('gravar').classList.add('gravando'); named('gravar', 'Parar a gravação'); tell(); filmClock = setInterval(tell, 500);
 }
 $('gravar').onclick = film; click('tamanhos', () => api('sizes/open', {}));
 
 /* ---------- Painel ---------- */
-let panel = 'problemas';
+let panel = 'problemas', shown = panel;
+// Largura da barra lateral: arrasta, usa as setas ou volta ao normal com dois cliques. Fica guardada.
+const side = (w, keep) => { const n = w && Math.round(Math.max(170, Math.min(w, innerWidth * 0.45))); if (n) $('oficina').style.setProperty('--lateral', `${n}px`); else $('oficina').style.removeProperty('--lateral'); if (keep) api('lateral', { width: n || null }).catch(() => {}); };
+const sideNow = () => $('puxador-lado').parentElement.getBoundingClientRect();
+$('puxador-lado').onpointerdown = (e) => { const t = e.currentTarget; let moved = false; t.setPointerCapture(e.pointerId); t.classList.add('on'); t.onpointermove = (m) => { if (Math.abs(m.clientX - e.clientX) > 2) moved = true; if (moved) side(m.clientX - sideNow().left); }; t.onlostpointercapture = () => { t.onpointermove = null; t.classList.remove('on'); if (moved) side(sideNow().width, true); }; };
+$('puxador-lado').ondblclick = () => side(null, true);
+$('puxador-lado').onkeydown = (e) => { const d = { ArrowLeft: -16, ArrowRight: 16 }[e.key]; if (d) { e.preventDefault(); side(sideNow().width + d, true); } };
 $('puxador').onpointerdown = (e) => { e.target.setPointerCapture(e.pointerId); e.target.onpointermove = (m) => { const r = $('centro').getBoundingClientRect(); $('centro').style.setProperty('--painel', `${Math.round(Math.max(110, Math.min(r.bottom - m.clientY, r.height - 120)))}px`); }; e.target.onlostpointercapture = () => { e.target.onpointermove = null; }; };
 const show = (p) => { panel = p; render(); if (p === 'publicar') checkPublish(); };
 all('[data-painel]').forEach((b) => { b.onclick = () => show(b.dataset.painel); });
@@ -218,6 +229,7 @@ const say = ([t, ...parts]) => tr(t, ...parts.map((p) => (Array.isArray(p) ? say
 const LEVEL = { falta: 'Falta', rever: 'Revisar', voce: 'Com você' };
 const checkPublish = async () => { try { pub = await api('publish'); pubError = null; } catch (e) { pubError = e.message; } renderPublish(); };
 const cloud = createCloud({ api, tr, say, el, attempt, openFile: (...a) => openFile(...a), reloadFiles: () => loadTree(), scheme: () => $('scheme').value, showPanel: () => $('ver-git').click(), redraw: () => renderPublish() });
+const cable = createCable({ api, tr, say, el, box: $('cabo'), scheme: () => $('scheme').value, project: () => state.project?.name, accounts: (key) => prefs.account(key), progress: (n) => { $('no-iphone').style.setProperty('--andou', `${n ?? 0}%`); $('no-iphone').classList.toggle('indo', n !== null); }, showGit: () => $('ver-git').click(), light: () => handset.open(), madeFile: async (p) => { $('cabo').close(); await loadTree(); await openFile(p); } }), handset = createHandset({ api, tr, box: $('celular'), button: $('no-iphone'), cable: () => cable.open(), note: (e) => attempt(() => { throw e; })() });
 const fixText = (list) => `${tr('Corrija para o app ser aceito na App Store. Se precisar de algo que só eu sei, pergunte em vez de inventar.')}\n${list.map((i) => `- ${say(i.title)}. ${say(i.why)}${i.key ? ` (${i.key})` : ''}${i.file ? ` [${i.file}${i.line ? `:${i.line}` : ''}]` : ''}`).join('\n')}`;
 const askFix = (list) => attempt(async () => { document.body.classList.add('com-ia'); renderIa(); await askIa(fixText(list)); });
 function renderPublish() {
@@ -227,13 +239,14 @@ function renderPublish() {
   const top = el('div', 'pub-topo'), again = el('button', '', tr('Conferir de novo')); again.onclick = checkPublish;
   top.append(el('b', '', count('falta') ? tr('Falta {0} para a App Store, e {1} para revisar', count('falta'), count('rever')) : count('rever') ? tr('Nada impede no projeto. Há {0} para revisar', count('rever')) : tr('O projeto está pronto. O resto é com você')));
   if (ai && fixable.length > 1) { const b = el('button', '', tr('Corrigir tudo com o {0}', ai)); b.disabled = ia.busy; b.onclick = askFix(fixable); top.append(b); }
-  top.append(again);
+  const shop = el('button', '', tr('Imagens da App Store')); shop.onclick = () => loja.open(state.project.dir); top.append(shop, again);
   const good = items.filter((i) => i.level === 'ok');
   box.replaceChildren(top, ...items.filter((i) => i.level !== 'ok').map((i) => {
     const r = el('div', 'pub'), mid = el('div'), side = el('div'), add = (text, fn) => { const b = el('button', '', text); b.onclick = fn; side.append(b); };
     mid.append(el('b', '', say(i.title)), el('p', '', say(i.why)));
     if (i.file) add(`${i.file.split('/').pop()}${i.line ? `:${i.line}` : ''}`, attempt(() => openFile(i.file, i.line ?? 1, 1)));
     if (i.fix && ai) { add(tr('Corrigir com o {0}', ai), askFix([i])); side.lastChild.disabled = ia.busy; }
+    if (i.key === 'ficha' || i.id === 'ficha') add(tr('Criar com a IA'), () => loja.open(state.project.dir));
     if (i.link) add(tr('Ver a regra'), attempt(() => api('publish/link', { id: i.link })));
     if (i.cloud) { add(tr(cloud.open ? 'Fechar' : 'Ver os passos'), cloud.toggle); const steps = cloud.draw(); if (steps) mid.append(steps); }
     r.append(el('i', i.level, tr(LEVEL[i.level])), mid, side); return r;
@@ -269,16 +282,15 @@ function render() {
   if (filming && device !== 'on') filming.stop();
   $('aparelho').style.setProperty('--r', devices.find(([id]) => id === $('device').value)?.[2] ?? 0);
   $('aviso').textContent = device === 'on' ? '' : device === 'starting' ? tr('Ligando o iPhone…') : task === 'building' ? `${tr(state.stage ?? 'Compilando')}…`
-    : !p ? '' : !p.runnable ? tr('Este tipo de projeto ainda não roda aqui.') : errors ? tr('Corrija os erros e execute de novo.') : p.live ? tr('Clique em Executar. A primeira vez leva alguns minutos; depois, cada arquivo salvo aparece na hora.') : tr('Clique em Executar para abrir o app aqui.');
-  $('no-iphone').hidden = p?.kind !== 'expo'; $('no-iphone').disabled = device !== 'on' || !!task;
-  $('no-iphone').textContent = state.celular?.on ? tr('Aberto no seu iPhone') : tr('Abrir no meu iPhone');
-  if (state.celular) { $('celular').querySelector('img').src = state.celular.qr; $('celular-estado').textContent = state.celular.on ? tr('iPhone conectado.') : tr('Esperando o iPhone…'); }
-  else if ($('celular').open) $('celular').close();
+    : !p ? '' : !p.runnable ? tr('Este tipo de projeto ainda não roda aqui.') : errors ? tr('Corrija os erros e execute de novo.') : p.live ? tr('Clique em Executar. A primeira vez leva alguns minutos. Depois, cada arquivo salvo aparece na hora.') : tr('Clique em Executar para abrir o app aqui.');
+  handset.render(state);
   all('#controles button').forEach((b) => { b.disabled = device !== 'on'; }); preview?.show();
-  $('bloquear').textContent = locked ? tr('Desbloquear') : tr('Bloquear');
-  $('tema').textContent = night ? tr('Claro') : tr('Escuro');
+  named('bloquear', locked ? 'Desbloquear' : 'Bloquear');
+  named('tema', night ? 'Claro' : 'Escuro');
   if (!p) return;
-  $('nome').textContent = p.name;
+  $('nome').textContent = $('paleta-nome').textContent = p.name;
+  if (panel !== shown) { shown = panel; document.body.classList.remove('sem-painel'); $('ver-painel').setAttribute('aria-pressed', true); }
+  const warns = problems.length - errors; $('pe-problemas').textContent = [errors && (errors === 1 ? tr('1 erro') : tr('{0} erros', errors)), warns && (warns === 1 ? tr('1 aviso') : tr('{0} avisos', warns))].filter(Boolean).join(', ') || tr('Sem problemas'); $('pe-problemas').classList.toggle('erro', !!errors);
   all('.conteudo').forEach((c) => c.classList.toggle('atual', c.id === panel));
   all('[data-painel]').forEach((b) => b.classList.toggle('atual', b.dataset.painel === panel));
   $('n-problemas').textContent = problems.length || '';
@@ -418,11 +430,12 @@ function renderModels() {
     if (now.m.efforts.length) parts.push(el('h3', '', tr('Esforço')), el('p', '', tr('Mais esforço dá respostas mais completas, mas demora mais e gasta seu limite mais rápido.')),
       group(tr('Esforço'), ...now.m.efforts.map((e) => item(tr(EFFORT[e]), e === now.effort, choose({ effort: e }), e === now.m.best ? tr('Recomendado') : /^(max|ultra)$/.test(e) ? tr('Gasta muito mais') : '', e === now.m.best ? '' : 'gasta'))));
   }
-  const leave = (next) => iaTry(async () => { if (!confirm(tr('Sair da conta do {0}? É a mesma do VS Code e do terminal: lá também vai sair.', h.name))) return; box.hidePopover(); await api('assist/logout', { who: h.id }); delete models[h.id]; await loadHelpers(true); if (next) await api('assist/login', { who: h.id }); });
+  const leave = (next) => leaveIa(h, next);
   const account = el('div', 'conta'); account.append(el('h3', '', tr('Conta do {0}', h.name)), el('p', '', [h.email, h.plan].filter(Boolean).join(' · ') || tr('Conta ligada.')), item(tr('Trocar de conta'), null, leave(true)), item(tr('Sair da conta'), null, leave(false)));
   box.dataset.who = who; box.replaceChildren(...parts, account);
 }
 $('modelos').addEventListener('toggle', (e) => { if (e.newState !== 'open') return; const r = $('ia-ajustes').getBoundingClientRect(), p = $('modelos'); p.style.left = `${Math.max(8, Math.min(r.left, innerWidth - 298))}px`; p.style.top = `${r.bottom + 6}px`; p.style.maxHeight = `${innerHeight - r.bottom - 18}px`; });
+const leaveIa = (h, next) => iaTry(async () => { if (!confirm(tr('Sair da conta do {0}? É a mesma do VS Code e do terminal: lá também vai sair.', h.name))) return; $('modelos').hidePopover(); await api('assist/logout', { who: h.id }); delete models[h.id]; await loadHelpers(true); if (next) await api('assist/login', { who: h.id }); });
 // Entrar na conta: pelo navegador, como no VS Code, ou pelo terminal. O programa oficial faz o login; aqui só aparece o andamento.
 let login = null, watching = 0;
 function renderLogin(h) {
@@ -470,8 +483,8 @@ $('ia-form').onsubmit = iaTry(async () => { if (ia.busy) return api('assist/stop
 $('ia-texto').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!ia.busy && !$('ia-enviar').disabled) $('ia-form').requestSubmit(); } };
 $('conversas').addEventListener('beforetoggle', (e) => { if (e.newState === 'open') { chatSearch = ''; dropping = null; drawChats(); const r = $('ia-historico').getBoundingClientRect(), p = $('conversas'); p.style.left = `${Math.max(8, Math.min(r.right - 320, innerWidth - 328))}px`; p.style.top = `${r.bottom + 6}px`; } });
 $('ia-nova').onclick = iaTry(() => api('assist/reset', {}));
-const applyLang = (l) => { setLang(l); document.documentElement.lang = l === 'pt' ? 'pt-BR' : l; localize(document.body); $('lingua').value = l; };
-$('lingua').replaceChildren(...LANGS.map(([id, name]) => { const o = new Option(id.toUpperCase(), id); o.title = name; return o; }));
+const applyLang = (l) => { setLang(l); document.documentElement.lang = l === 'pt' ? 'pt-BR' : l; localize(document.body); $('lingua').value = l; $('pe-lingua').textContent = LANGS.find(([id]) => id === l)[1]; $('versao').textContent = tr('Versão {0}', $('versao').dataset.v ?? ''); };
+$('lingua').replaceChildren(...LANGS.map(([id, name]) => { return new Option(name, id); }));
 $('lingua').onchange = attempt(async () => { applyLang($('lingua').value); renderIa(); await api('lang', { lang: lang() }); await doctor(); if (state.device !== 'off') notice = 'O idioma do iPhone muda na próxima vez que ele ligar.'; });
 const toggleIa = () => { document.body.classList.toggle('com-ia'); renderIa(); };
 $('ver-ia').onclick = toggleIa; document.body.classList.add('com-ia');
@@ -499,8 +512,7 @@ function renderIcons() {
   }));
 }
 const inventor = () => [helper(), ...helpers].find((h) => h?.state === 'pronto');
-$('aparencia').onclick = async () => { renderThemes(); renderIcons(); Promise.all(ICONS.map(([id]) => loadIcons(id))).then(renderIcons); const h = inventor(); $('tema-criar').disabled = !h; $('tema-estado').className = ''; $('tema-estado').textContent = h ? tr('Quem cria é o {0}, com a sua conta.', h.name) : tr('Entre no Claude ou no Codex, no Assistente, para criar temas.'); $('temas').showModal(); };
-$('temas-fechar').onclick = () => $('temas').close();
+const showLooks = () => { renderThemes(); renderIcons(); Promise.all(ICONS.map(([id]) => loadIcons(id))).then(renderIcons); const h = inventor(); $('tema-criar').disabled = !h; $('tema-estado').className = ''; $('tema-estado').textContent = h ? tr('Quem cria é o {0}, com a sua conta.', h.name) : tr('Entre no Claude ou no Codex, no Assistente, para criar temas.'); };
 $('criar-tema').onsubmit = async (e) => {
   e.preventDefault();
   const h = inventor(), say = $('tema-estado'), go = $('tema-criar');
@@ -536,8 +548,19 @@ const test = async () => { await saveAll(); await api('test', choices()); panel 
 all('.abrir').forEach((b) => { b.onclick = attempt(async () => { const { dir } = await api('pick', { title: tr('Escolha a pasta do projeto') }); if (dir) await open(dir); }); });
 const newApp = createNewApp({ api, tr, el, done: enterProject, leave: () => !unsaved() || confirm(tr('Há arquivos sem salvar. Abrir outro projeto mesmo assim?')), progress: () => (state.setup ? setupText(state.setup) : null) });
 $('novo').onclick = newApp.show;
-const filesUi = createFiles({ api, tr, el, icon: (name) => icon(icons, name), ask, attempt, tabs, dirty, tree: () => tree, current: () => current, editor, openFile, dropTab: (p) => closeFile(p, true), saveAll, loadTree, changed: changedOutside, onSide: (m) => git?.side(m) });
+const filesUi = createFiles({ api, tr, el, icon: (name) => icon(icons, name), ask, attempt, tabs, dirty, tree: () => tree, current: () => current, editor, openFile, dropTab: (p) => closeFile(p, true), saveAll, loadTree, changed: changedOutside, onSide: (m) => { showSide(); git?.side(m); } });
 git = createGit({ monaco, api, tr, el, icon: (name) => icon(icons, name), ask, attempt, saveAll, openFile, who: () => who, langOf: (p) => LANG[p.split('.').pop()] ?? 'plaintext', reload: () => changedOutside([...tabs.keys()]) });
+// Barra de ícones: clicar no que já está aberto esconde a lateral, como no VS Code.
+const toggle = (cls, id) => { const off = document.body.classList.toggle(cls); $(id).setAttribute('aria-pressed', !off); };
+const showSide = () => { document.body.classList.remove('sem-lado'); $('ver-lado').setAttribute('aria-pressed', true); };
+for (const id of ['ver-arquivos', 'ver-busca', 'ver-git']) $(id).addEventListener('click', (e) => { if (e.isTrusted && $(id).getAttribute('aria-checked') === 'true') { e.stopImmediatePropagation(); toggle('sem-lado', 'ver-lado'); } }, true);
+$('ver-lado').onclick = () => toggle('sem-lado', 'ver-lado'); $('ver-painel').onclick = () => toggle('sem-painel', 'ver-painel');
+$('paleta').onclick = () => filesUi.openQuick(); $('pe-ramo').onclick = () => $('ver-git').click();
+$('pe-problemas').onclick = () => { shown = null; show('problemas'); };
+editor.onDidChangeCursorPosition(({ position: c }) => { $('pe-linha').textContent = tr('Linha {0}, coluna {1}', c.lineNumber, c.column); }); editor.onDidChangeModel(() => { if (!editor.getModel()) $('pe-linha').textContent = ''; });
+const prefs = createPrefs({ api, tr, el, box: $('prefs'), helpers: () => helpers, leave: (h) => leaveIa(h)(), renderLogin, reload: () => loadHelpers(true), opened: showLooks, changed: () => cable.again() });
+const loja = createListing({ api, tr, el, box: $('loja'), lang, helper: inventor, live: () => state.device === 'on', still, tap: (x, y) => send(`tap ${Math.round(x * screen.width / 2)} ${Math.round(y * screen.height / 2)}`), project: () => state.project?.name ?? 'App', accounts: () => prefs.open('contas') });
+$('abrir-prefs').onclick = () => prefs.open(); $('pe-lingua').onclick = () => prefs.open('geral');
 $('novo-arquivo').onclick = () => {
   const { live, name } = state.project, base = current?.includes('/') ? current.slice(0, current.lastIndexOf('/') + 1) : live ? '' : `${name}/`;
   ask(tr('Novo arquivo'), tr('Criar'), [[tr('Caminho no projeto'), `${base}${live ? 'NovaTela.js' : 'NovaView.swift'}`]], async (path) => { await api('create', { path }); await loadTree(); await openFile(path); });
@@ -545,16 +568,17 @@ $('novo-arquivo').onclick = () => {
 click('pasta', () => api('reveal', {}));
 click('run', run); click('test', test); click('stop', () => api('stop', {}));
 const power = async () => { locked = night = false; await (state.device === 'off' ? api('power', choices()) : api('stop', {})); };
-$('terminal-liga').onchange = attempt(async () => { const b = $('terminal-liga'), on = b.checked; b.disabled = true; try { await api('terminal/path', { on }); $('terminal-nota').hidden = !on; } catch (e) { b.checked = !on; throw e; } finally { b.disabled = false; } });
+for (const b of [$('terminal-liga'), $('pref-liga')]) b.onchange = attempt(async () => { const on = b.checked; b.disabled = true; try { await api('terminal/path', { on }); $('terminal-nota').hidden = !on; $('terminal-liga').checked = $('pref-liga').checked = on; } catch (e) { b.checked = !on; throw e; } finally { b.disabled = false; } });
 click('soltar', () => api('solto', { on: !state.solto })); click('power', power); click('so-iphone', power);
 click('preparar', () => (state.setup?.restart ? api('restart', {}) : api('prepare', { react: $('quer-react').checked, flutter: $('quer-flutter').checked }))); click('parar-preparo', () => api('prepare/stop', {})); click('verificar', doctor);
 $('device').onchange = () => { render(); preview.refresh(); };
 // Com edição ao vivo, o app aberto já recebe o arquivo salvo; só a parte nativa pede nova compilação.
 const needsRun = (paths) => paths.length > 0 && (!state.project.live || state.device !== 'on' || paths.some((p) => /^(package\.json|app\.json|app\.config\.\w+|pubspec\.yaml|ios\/.*)$/.test(p)));
 addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key === ',') { e.preventDefault(); return prefs.open(); }
   if (!(e.ctrlKey || e.metaKey) || !state.project) return;
   if (e.shiftKey && e.key.toLowerCase() === 'f') { e.preventDefault(); e.stopPropagation(); return filesUi.openSearch(); }
-  const act = { p: () => filesUi.openQuick(), s: async () => { if (needsRun(await saveAll()) && $('ao-salvar').checked && !$('run').disabled && !preview.on) await run(); }, r: () => !$('run').disabled && run(), u: () => !$('test').disabled && test(), i: toggleIa, '.': () => api('stop', {}) }[e.key.toLowerCase()];
+  const act = { p: () => filesUi.openQuick(), s: async () => { if (needsRun(await saveAll()) && $('ao-salvar').checked && !$('run').disabled && !preview.on) await run(); }, r: () => !$('run').disabled && run(), u: () => !$('test').disabled && test(), i: toggleIa, b: () => $('ver-lado').click(), j: () => $('ver-painel').click(), '.': () => api('stop', {}) }[e.key.toLowerCase()];
   if (act) { e.preventDefault(); e.stopPropagation(); attempt(act)(); }
 }, true);
 addEventListener('beforeunload', (e) => { if (unsaved()) e.preventDefault(); });
@@ -567,10 +591,10 @@ preview = createPreview({ api, tr, el, attempt, state: () => state, editor, mona
 const debug = createDebugger({ monaco, editor, api, tr, el, attempt, ask, state: () => state, current: () => current, pathOf: (m) => paths.get(m), openFile, showPanel: show });
 
 attempt(async () => {
-  const init = await api('init');
+  const init = await api('init'); if (init.lateral) side(init.lateral);
   ({ state, devices, recent, theme: themeId, themes: myThemes, icons } = init); await loadIcons(icons); theme();
   $('device').replaceChildren(...devices.map(([id, name]) => new Option(name, id))); $('device').value = init.device;
-  $('terminal').hidden = init.terminal === undefined; $('terminal-liga').checked = !!init.terminal;
+  $('terminal').hidden = init.terminal === undefined; $('pref-terminal').hidden = init.terminal === undefined; $('terminal-liga').checked = $('pref-liga').checked = !!init.terminal; $('versao').dataset.v = init.version ?? '';
   applyLang(init.lang ?? guess(navigator.language));
   if (!init.lang) await api('lang', { lang: lang() });
   init.log.forEach(addLog); ia = init.assist; chosen = init.ia;
@@ -578,8 +602,10 @@ attempt(async () => {
     const e = JSON.parse(data);
     if (e.type === 'log') return addLog(e.text);
     if (e.type === 'ide') { if (tabs.has(e.path)) ide.event(e); return; }
+    if (e.type === 'cabo') return cable.step(e);
+    if (e.type === 'github') return prefs.event(e);
     if (e.type === 'clear') { $('registro').textContent = ''; return; }
-    if (e.type === 'login') { login = e.login; delete models[e.who]; if (e.error) iaError = e.error; else if (e.login || e.ok) iaError = null; renderIa(); if (e.ok) loadHelpers(true).catch(() => {}); return; }
+    if (e.type === 'login') { login = e.login; delete models[e.who]; if (e.error) iaError = e.error; else if (e.login || e.ok) iaError = null; renderIa(); prefs.draw(); if (e.ok) loadHelpers(true).then(prefs.draw, () => {}); return; }
     if (e.type === 'assist') {
       const was = ia; ia = e; renderIa();
       if (was.busy !== ia.busy) renderPublish();
