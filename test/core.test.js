@@ -666,6 +666,20 @@ test('envio pela nuvem: cria o arquivo certo e nunca troca o que já existe', as
   assert.match(rn, /--workspace 'ios\/Loja d'\\''Ana\.xcworkspace' --scheme 'Loja'/); assert.match(rn, /cd ios && pod install/); assert.match(rn, /bundle_identifier: "br\.com\.loja\.app"/);
   assert.match(cloud.codemagic({ kind: 'flutter', id: 'a.b', container: 'Runner.xcworkspace', scheme: 'Runner', pods: true }), /flutter: stable[\s\S]*flutter build ipa/);
 });
+test('envio pelo GitHub: a pessoa escolhe, os segredos só vão aos passos da Apple e o arquivo fica no repositório do app', async (t) => {
+  const dir = await folder(t, { 'app.json': '{"expo":{"name":"A","ios":{"bundleIdentifier":"br.com.loja.app"}}}', 'package-lock.json': '{}' }), p = { dir, kind: 'expo' }, gh = 'https://github.com/ana/loja.git';
+  assert.deepEqual([(await cloud.plan(p)).service, (await cloud.plan(p, { service: 'actions' })).service, (await cloud.plan(p, { service: 'codemagic' })).service], ['eas', 'actions', 'eas']);
+  await mkdir(path.join(dir, '.git')); await mkdir(path.join(dir, 'app'));
+  await writeFile(path.join(dir, 'app', 'app.json'), '{"expo":{"name":"A","ios":{"bundleIdentifier":"br.com.loja.app"}}}');
+  await assert.rejects(cloud.prepare({ dir: path.join(dir, 'app'), kind: 'expo' }, { service: 'actions' }), /repositório maior/);
+  const r = await cloud.prepare(p, { service: 'actions' }), text = await readFile(path.join(dir, r.path), 'utf8'); assert.equal(r.path, '.github/workflows/ios-app-store.yml');
+  assert.match(text, /expo prebuild[\s\S]*pod install[\s\S]*fetch-signing-files 'br\.com\.loja\.app'[\s\S]*publish --path/); assert.doesNotMatch(text, /undefined|: null|"null"/);
+  assert.deepEqual(text.split('      - name: ').filter((s) => /secrets\./.test(s)).map((s) => s.split('\n')[0]), ['Signing', 'Send to TestFlight']);
+  const steps = (await cloud.plan(p, { remote: gh })).steps, off = (await cloud.plan(p, { remote: 'https://gitlab.com/ana/loja.git', service: 'actions' })).steps; assert.equal(steps.find((s) => s.id === 'montar').off, false); assert.equal(off.find((s) => s.id === 'montar').off, true);
+  assert.equal(cloud.onGithub('git@github.com:ana/loja.git', 'segredos'), 'https://github.com/ana/loja/settings/secrets/actions'); assert.equal(cloud.onGithub('https://evil.com/github.com/a/b', 'acoes'), null); assert.equal(cloud.onGithub(gh, 'x'), null);
+  assert.match(cloud.actions({ kind: 'xcode', id: 'a.b', container: "Loja d'Ana.xcodeproj", scheme: 'Loja', pods: false }), /--project 'Loja d'\\''Ana\.xcodeproj' --scheme 'Loja'/);
+  assert.match(cloud.newKey(), /^-----BEGIN PRIVATE KEY-----/);
+});
 test('internet e letra: junta o que mudou, avisa todos os aparelhos e volta a nada no padrão', () => {
   const said = [], session = { state: { device: 'on', ajuste: null }, adjust(a) { this.state.ajuste = a; said.push(a); } }, sim = new Simular(session);
   sim.adjust({ rede: 'sem' }); sim.adjust({ letra: 'XXL' });

@@ -80,6 +80,7 @@ export function createServer({ session, engine, store, shell, assist = new Assis
       .finally(() => { preparing = null; });
   };
   const own = () => { dir(); return session.state.project; };
+  const remote = (p) => git.status(p.dir).then((s) => s.remote, () => null);
   const fromTerminal = async (where, port) => {
     await engineReady();
     const same = (d) => d && path.resolve(d).toLowerCase() === path.resolve(String(where)).toLowerCase();
@@ -253,8 +254,10 @@ export function createServer({ session, engine, store, shell, assist = new Assis
     'POST dep/eval': async ({ frame, text }) => debug.evaluate(frame, text),
     'GET publish': async () => { dir(); const layout = await session.layout(); return review(session.state.project, { problems: session.state.problems, layout }); },
     'POST publish/link': async ({ id }) => { const url = link(id); if (!url) throw new Error('Página desconhecida.'); await shell.browse(url); return {}; },
-    'GET cloud': async () => { const p = own(); return cloud.plan(p, { remote: await git.status(p.dir).then((s) => s.remote, () => null) }); },
-    'POST cloud/file': async ({ scheme }) => { const p = own(); if (scheme && !p.schemes?.includes(scheme)) throw new Error('Esquema desconhecido.'); const r = await cloud.prepare(p, { scheme }); ide.saved(r.path); return r; },
+    'POST cloud': async ({ service }) => { const p = own(); return cloud.plan(p, { remote: await remote(p), service }); },
+    'POST cloud/key': () => ({ key: cloud.newKey() }),
+    'POST cloud/open': async ({ id }) => { const url = cloud.onGithub(await remote(own()), id); if (!url) throw new Error('Página desconhecida.'); await shell.browse(url); return {}; },
+    'POST cloud/file': async ({ scheme, service }) => { const p = own(); if (scheme && !p.schemes?.includes(scheme)) throw new Error('Esquema desconhecido.'); const r = await cloud.prepare(p, { scheme, service }); ide.saved(r.path); return r; },
     'POST cloud/send': async () => { const p = own(); await shell.cloud(p.dir, await cloud.check(p)); return {}; },
     'GET news': () => news({ version: VERSION, store }),
     'POST news': async ({ hide }) => { if (hide) store.put?.('novidade', { ...store.get?.('novidade'), hidden: String(hide).slice(0, 20) }); else await shell.browse(PAGE); return {}; },

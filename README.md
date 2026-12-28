@@ -6,9 +6,9 @@
 
 **Create, build and test iPhone apps on Windows, without a Mac.**
 
-[![Download for Windows](https://img.shields.io/badge/Download-Windows_11-0078D4?style=for-the-badge)](https://github.com/lucaslessapacheco/NoMac/releases/latest/download/NoMac-0.15.0-setup.exe)
+[![Download for Windows](https://img.shields.io/badge/Download-Windows_11-0078D4?style=for-the-badge)](https://github.com/lucaslessapacheco/NoMac/releases/latest/download/NoMac-0.15.1-setup.exe)
 [![Downloads](https://img.shields.io/github/downloads/lucaslessapacheco/NoMac/total?style=for-the-badge&label=Downloads&color=8957e5)](https://github.com/lucaslessapacheco/NoMac/releases)
-[![Version 0.15.0](https://img.shields.io/badge/Version-0.15.0-2ea44f?style=for-the-badge)](#download)
+[![Version 0.15.1](https://img.shields.io/badge/Version-0.15.1-2ea44f?style=for-the-badge)](#download)
 [![License GPL 3.0](https://img.shields.io/badge/License-GPL_3.0-blue?style=for-the-badge)](LICENSE)
 [![Sponsor](https://img.shields.io/badge/Sponsor-%E2%9D%A4-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/lucaslessapacheco)
 
@@ -40,7 +40,7 @@ NoMac opens **Xcode (Swift)**, **Flutter**, **Expo** and **React Native** projec
 - **Live editing** for Flutter and Expo: save the file and the app updates.
 - **Your real iPhone**, for Expo projects: scan a code and the app opens in Expo Go over Wi-Fi, with no cable.
 - **App Store check**: the Publish tab reads the project in moments and lists what Apple would reject, what to review and what only you can do, each with its rule. With the app running, it also checks the layout of the open screen: text or buttons cut off, under the camera or home bar, overlapping, or too small to tap. Claude or Codex can fix the items, with Undo.
-- **Upload guide**: step by step to the App Store without a Mac, through a cloud service. NoMac creates the build file, for Expo's EAS or for Codemagic, and with Expo it starts the build and upload in a terminal.
+- **Upload guide**: step by step to the App Store without a Mac, through a cloud service. NoMac creates the build file, for Expo's EAS, Codemagic or GitHub Actions, and with Expo it starts the build and upload in a terminal.
 - **Claude and Codex** inside the app, using your own account. Sign in with your browser (Google, email or company account) or with the terminal. The gear next to them sets the model, the effort and the account, from what your account offers. They can change the open project, with Undo. Past conversations stay in the history of each project.
 - **Themes**: Dark, Dracula and eight more, or one created by AI from your description.
 - **File icons**: Material by default, Catppuccin, VSCode Icons and four sets of our own.
@@ -53,7 +53,7 @@ NoMac opens **Xcode (Swift)**, **Flutter**, **Expo** and **React Native** projec
 
 ## Download
 
-**[NoMac 0.15.0 for Windows](https://github.com/lucaslessapacheco/NoMac/releases/latest/download/NoMac-0.15.0-setup.exe)** (116 MB)
+**[NoMac 0.15.1 for Windows](https://github.com/lucaslessapacheco/NoMac/releases/latest/download/NoMac-0.15.1-setup.exe)** (116 MB)
 
 It is not code-signed yet, so Windows may show a warning. The app downloads everything else.
 
@@ -129,7 +129,7 @@ Flutter, Expo and React Native projects are built in a **copy** inside Linux. Th
 - Working: Swift apps, new Expo apps and new React Native 0.88 apps, with touch, typing and live editing (live editing is verified on Expo; on plain React Native it sometimes disconnects).
 - Flutter: Flutter 3.50 apps run with touch, typing, plugins and hot reload. A plugin that needs a library the engine does not have is left out, with a warning; the rest of the app still opens. Maps: `flutter_map` works, also following the simulated location with `geolocator`. `google_maps_flutter` opens with no key and no code changes, but NoMac draws the map with OpenStreetMap instead of Google's SDK: routes, markers, areas, camera and location work; satellite and terrain images, custom styles, traffic, tilt, marker clusters, heat maps and ground overlays do not.
 - Assistant: Claude and Codex answer inside NoMac and change the files of the open project, with Undo. It uses the official programs (`claude` and `codex`) and the account you already have with them. The official program does the sign-in and keeps the credentials: NoMac never sees your password. It is the same account VS Code and the terminal use, so signing out in NoMac signs out there too.
-- The App Store check does not build the app. The layout part sees one screen at a time, on the simulated iPhone that is on, and does not detect shortened text ("..."). Apple's review can still find other things. Apple only accepts builds made with Xcode on a Mac, so the final build is made by a cloud service: EAS for Expo, Codemagic for Swift, Flutter and React Native. NoMac prepares the file and shows the steps. It needs a paid Apple developer account and an account with the service, and your app's code goes to that service. The files were checked against each service's documentation; a full upload has not been done from NoMac yet.
+- The App Store check does not build the app. The layout part sees one screen at a time, on the simulated iPhone that is on, and does not detect shortened text ("..."). Apple's review can still find other things. Apple only accepts builds made with Xcode on a Mac, so the final build is made by a cloud service: EAS for Expo, Codemagic for Swift, Flutter and React Native, or GitHub Actions for all of them. NoMac prepares the file and shows the steps. It needs a paid Apple developer account and an account with the service, and your app's code goes to that service. The files were checked against each service's documentation; a full upload has not been done from NoMac yet.
 - Swift packages: 23 tested and working, among them Alamofire, Kingfisher, SDWebImage, Lottie, SnapKit, RxSwift, Nuke, KeychainAccess, MarkdownUI, PopupView, SwiftyJSON and swift-collections. Not working yet: ComposableArchitecture.
 - Debugging Swift evaluates variables, fields and comparisons, not any expression.
 - Performance is measured on your computer, so compare before and after a change instead of reading the numbers as an iPhone's.
