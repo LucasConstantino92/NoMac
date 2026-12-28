@@ -238,6 +238,7 @@ static id nf_enc_init(id e, SEL s, id cb, id desc) {
     ps = [NFPassada new]; ps->de = nf_alvo(de); ps->para = nf_alvo(para); ps->tex = para;
     ((void (*)(id, SEL, id))objc_msgSend)(cb, sel_registerName("addCommand:"), ^{ if (!ps->le) nf_troca(&ps->de, &ps->para); });
   }
+  int fino = de && num(de, @"sampleCount") > 1; ((void (*)(id, SEL, id))objc_msgSend)(cb, sel_registerName("addCommand:"), ^{ nf_suave(fino); });
   BOOL lz = [zs valueForKey:@"texture"] && [[zs valueForKey:@"loadAction"] intValue] == 2, ls = [ss valueForKey:@"texture"] && [[ss valueForKey:@"loadAction"] intValue] == 2, juntos = lz && ls && [zs valueForKey:@"texture"] == [ss valueForKey:@"texture"];
   float z = [[zs valueForKey:@"clearDepth"] floatValue]; uint8_t st = (uint8_t)[[ss valueForKey:@"clearStencil"] intValue]; int fz = [[[zs valueForKey:@"texture"] valueForKey:@"pixelFormat"] intValue];
   juntos = juntos && fz == 260; BOOL so_z = lz && !juntos && fz == 252, so_s = ls && !juntos && [[[ss valueForKey:@"texture"] valueForKey:@"pixelFormat"] intValue] == 253;

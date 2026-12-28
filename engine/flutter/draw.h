@@ -23,3 +23,4 @@ int nf_desenho_liga(void);
 void nf_termina(void);
 void nf_enche(const alvo_cor *t, const uint8_t *v, uint32_t n);
 void nf_troca(const alvo_cor *a, const alvo_cor *b);
+void nf_suave(int sim);      // a passada pede bordas suaves

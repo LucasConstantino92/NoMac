@@ -18,8 +18,8 @@ rodar() {
   mkdir -p "$M"; exec 9>"$M/trava"; flock -n 9 || falha "Este projeto já está sendo compilado em outra janela."
   [ -d "$O/ios" ] || { gerado=1; FORA+=(--exclude=/ios); }
   LOCK=(package.json package-lock.json yarn.lock pnpm-lock.yaml bun.lock bun.lockb .npmrc patches)
-  local deps nativo; MOTOR=$(cat "$AQUI"/patch*.py | sha256sum); deps=$(soma "${LOCK[@]}")   # ajustes novos partem de bibliotecas limpas
-  MOTOR=$(cat "$AQUI"/{patch*.py,thin.py,plan.py,rn.sh,build.py} "$AQUI"/../extras/*.{py,m,h,swift,modulemap} "$NM/compat/.marca" | sha256sum)
+  local deps nativo; MOTOR=$(cat "$AQUI"/patch*.py "$AQUI"/maps/* | sha256sum); deps=$(soma "${LOCK[@]}")   # ajustes novos partem de bibliotecas limpas
+  MOTOR=$(cat "$AQUI"/{patch*.py,thin.py,plan.py,rn.sh,build.py,maps/*} "$AQUI"/../extras/*.{py,m,h,swift,modulemap} "$NM/compat/.marca" | sha256sum)
   nativo=$(soma "${LOCK[@]}" app.json app.config.js app.config.ts app.config.mjs ios plugins modules react-native.config.js)
   if [ "$(cat "$M/nativo" 2>/dev/null)" = "$nativo" ] && APP=$(cat "$M/app" 2>/dev/null) && [ -d "$APP" ]; then
     copia --exclude=/app.json --exclude=/ios; echo "Nada mudou na parte nativa: usando o app já compilado."; echo "done: $APP"; return
@@ -34,6 +34,7 @@ rodar() {
     else npm install --no-audit --no-fund; fi > "$M/deps.log" 2>&1 || { tail -15 "$M/deps.log"; falha "Não foi possível instalar as dependências."; }
     echo "$deps" > "$M/deps"; echo "Dependências prontas ($((SECONDS-t0)) s)"
   fi
+  python3 -I "$AQUI/patch_maps.py" "$W" || falha "Não foi possível preparar o mapa."
   if [ -n "$gerado" ]; then
     [ -d node_modules/expo ] || falha "Este projeto não tem a pasta ios."
     echo "Gerando a parte iOS do projeto..."; rm -rf ios

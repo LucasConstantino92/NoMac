@@ -122,3 +122,30 @@ test('idiomas: os textos das ferramentas têm inglês e espanhol', async () => {
   const texts = [...src.matchAll(/'((?:[^'\\\n]|\\.)*)'/g)].map((m) => m[1]).filter((s) => /^[A-ZÉÍÁÀ].*[.!]$/.test(s) && / /.test(s));
   assert.ok(texts.length > 50); assert.deepEqual(texts.filter((s) => !table[s]), []);
 });
+
+test('relato: tira o que identifica a pessoa e cabe no endereço', async () => {
+  const { issue, report, scrub } = await import('../core/report.js');
+  const who = { user: 'maria.silva', host: 'PC-DA-MARIA', home: 'C:\\Users\\maria.silva' }, project = { dir: 'C:\\Users\\maria.silva\\Apps\\Segredo', name: 'Segredo', kind: 'expo' };
+  const out = scrub([
+    'erro em C:\\Users\\maria.silva\\Apps\\Segredo\\App.js', '/mnt/c/Users/maria.silva/Apps/Segredo/App.js:3', 'C:/Users/maria.silva/outra/x', '/home/maria/x', 'maria@empresa.com.br em 192.168.0.12',
+    'token=abc123def', '"password": "duas palavras"', 'Authorization: Bearer abcdefghijkl', 'ghp_abcdefghijklmnop1234', 'https://ana:s3nha@git.com/x?key=99', 'Segredo rodando em PC-DA-MARIA', 'eyJhbGciOi.eyJzdWIi.abc',
+  ].join('\n'), { project, ...who });
+  assert.doesNotMatch(out, /maria|segredo|empresa|192\.168|abc123def|duas palavras|abcdefghijkl|s3nha|key=99|eyJ/i, out);
+  assert.match(out, /<project>[\\/]App\.js/);
+  assert.equal(scrub('localhost 127.0.0.1 na linha 12', who), 'localhost 127.0.0.1 na linha 12');
+  const r = report({ version: '1.0', state: { project, error: 'Falhou em Segredo' }, log: Array(500).fill('linha longa '.repeat(20)), engine: { wsl: true, isim: true, version: 'isim 0.36.0' }, ...who });
+  assert.equal(r.title, 'Falhou em <app>'); assert.match(r.text, /- Project: expo/);
+  const url = issue({ title: 'x', what: 'não abre', text: r.text });
+  assert.ok(url.length <= 7000); assert.match(new URL(url).searchParams.get('body'), /não abre[\s\S]*Engine: isim[\s\S]*```$/);
+  assert.throws(() => issue({ title: 'x', what: 'á'.repeat(3000), text: '' }), /grande demais/);
+});
+
+test('iPhone: o que baixa na primeira vez aparece no alto até o app abrir', async () => {
+  const { Session } = await import('../core/session.js');
+  const s = new Session({});
+  s.waiting('Preparando as páginas web (só na primeira vez)...'); assert.equal(s.state.espera, 'Preparando as páginas web (só na primeira vez)'); assert.ok(table[s.state.espera]);
+  s.waiting('isim: launching Home Screen (dev.isim.springboard)'); assert.ok(s.state.espera);
+  s.waiting('2026 Runner[1:2] isim: launching Rola (com.example.rola) on iPhone 17 Pro'); assert.equal(s.state.espera, null);
+  s.waiting('Preparando câmera, vídeo e som (só na primeira vez)...'); assert.ok(table[s.state.espera]);
+  s.waiting('Não foi possível baixar o suporte a câmera e vídeo.'); assert.equal(s.state.espera, null);
+});

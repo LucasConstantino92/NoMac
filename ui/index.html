@@ -24,6 +24,7 @@
   <button id="abrir-previa" class="com-projeto" aria-pressed="false" title="Ver as telas do arquivo aberto enquanto escreve" hidden>Prévia</button>
   <button id="ver-ia" class="com-projeto" aria-pressed="true" title="Mostrar ou esconder o assistente (Ctrl+I)">Assistente</button>
   <p id="status" role="status"></p>
+  <button id="relatar" title="Contar um erro para quem faz o NoMac">Relatar problema</button>
   <button id="aparencia" title="Mudar as cores do NoMac">Tema</button>
   <select id="lingua" aria-label="Idioma" title="Idioma"></select>
 </header>
@@ -53,7 +54,7 @@
         <label><input type="checkbox" id="quer-flutter" checked> Flutter</label>
       </fieldset>
       <p id="passo" role="status" hidden></p>
-      <div class="acoes"><button id="preparar" class="primario">Instalar tudo</button><button id="verificar">Verificar de novo</button><button id="parar-preparo" hidden>Cancelar</button></div>
+      <div class="acoes"><button id="preparar" class="primario">Instalar tudo</button><button id="verificar">Verificar de novo</button><button id="parar-preparo" hidden>Cancelar</button><button id="relatar-preparo" hidden>Relatar problema</button></div>
     </section>
   </div>
 </main>
@@ -154,6 +155,12 @@
   <h2 class="parte">Ícones de pastas e arquivos</h2><div id="icones"></div>
   <form id="criar-tema"><h2>Criar com a IA</h2><div><input id="tema-texto" maxlength="500" aria-label="Descreva o tema" placeholder="Ex.: pôr do sol na praia, com roxo e laranja"><button class="primario" id="tema-criar">Criar tema</button></div><p id="tema-estado" role="status"></p></form>
   <div class="acoes"><button id="temas-fechar" autofocus>Fechar</button></div></dialog>
+<dialog id="relato"><form><h2>Relatar problema</h2>
+  <label>O que aconteceu?<textarea id="relato-que" rows="3" maxlength="2000"></textarea></label>
+  <label>Dados que vão junto<textarea id="relato-dados" rows="11" spellcheck="false"></textarea></label>
+  <p class="fraco">O NoMac tira nomes, pastas, e-mails e senhas que reconhece. Confira e apague o que não quiser mostrar, porque o relato fica público no GitHub.</p>
+  <p class="erro" role="alert" hidden></p>
+  <div class="acoes"><button class="primario">Abrir no GitHub</button><button type="button" id="relato-copiar">Copiar</button><button type="button" id="relato-fechar">Fechar</button></div></form></dialog>
 <dialog id="ajustes" aria-label="Ajustes do app"></dialog>
 <dialog id="celular"><h2>Abrir no meu iPhone</h2>
   <img alt="QR code para abrir no Expo Go">

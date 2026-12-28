@@ -243,7 +243,7 @@ function render() {
   const error = notice ?? state.error;
   const errors = problems.filter((x) => x.kind === 'error').length;
   $('status').textContent = task === 'building' ? `${tr(state.stage ?? 'Compilando')}…` : task === 'testing' ? tr('Testando… {0}', tests?.length || '') : p && error ? tr(error)
-    : p && !p.runnable ? tr(p.reason) : p && !ready ? tr('Falta preparar este computador') : device !== 'on' ? '' : p ? tr('{0} rodando', p.name) : tr('iPhone ligado');
+    : p && !p.runnable ? tr(p.reason) : p && !ready ? tr('Falta preparar este computador') : device !== 'on' ? '' : state.espera ? `${tr(state.espera)}…` : p ? tr('{0} rodando', p.name) : tr('iPhone ligado');
   $('status').title = $('status').textContent;
   $('status').classList.toggle('erro', !task && !!p && !!error);
   $('erro-inicio').hidden = !!p || !error; $('erro-inicio').textContent = tr(error ?? '');
@@ -291,7 +291,7 @@ let checkedSetup = false, wasLoose;
 function renderSetup() {
   const s = state.setup, on = !!s?.running;
   $('preparar').disabled = $('verificar').disabled = $('extras').disabled = on;
-  $('parar-preparo').hidden = !on;
+  $('parar-preparo').hidden = !on; $('relatar-preparo').hidden = !s?.error;
   $('preparar').textContent = s?.restart ? tr('Reiniciar agora') : s?.error ? tr('Tentar de novo') : tr('Instalar tudo');
   $('passo').hidden = !s || !!s.done;
   if (!s) return;
@@ -305,6 +305,17 @@ function setupText(s) {
   return s.error ? tr(s.error) : s.restart ? tr('O Windows precisa reiniciar para ligar o WSL. Salve seus trabalhos; o NoMac continua sozinho depois.')
     : `${tr('{0} de {1}', n, s.steps.length)}: ${tr(STEPS[s.step] ?? '')}${s.pct ? ` ${s.pct}%` : '…'}`;
 }
+let told = '';
+const tell = attempt(async () => {
+  const r = await api('report'); told = r.title;
+  $('relato-que').value = ''; $('relato-dados').value = r.text; $('relato').querySelector('.erro').hidden = true; $('relato').showModal(); $('relato-que').focus();
+});
+$('relatar').onclick = $('relatar-preparo').onclick = tell; $('relato-fechar').onclick = () => $('relato').close();
+$('relato-copiar').onclick = async () => { await navigator.clipboard.writeText(`${$('relato-que').value}\n\n${$('relato-dados').value}`.trim()); $('relato-copiar').textContent = tr('Copiado'); setTimeout(() => { $('relato-copiar').textContent = tr('Copiar'); }, 1500); };
+$('relato').querySelector('form').onsubmit = async (e) => {
+  e.preventDefault(); const say = $('relato').querySelector('.erro'), what = $('relato-que').value.trim();
+  try { await api('report', { title: what.split('\n')[0].slice(0, 100) || told, what, text: $('relato-dados').value }); $('relato').close(); } catch (x) { say.textContent = tr(x.message); say.hidden = false; }
+};
 async function doctor() {
   const d = await api('doctor');
   ready = d.ready;

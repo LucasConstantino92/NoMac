@@ -12,6 +12,8 @@ converte() {
     || { echo "não converteu $n: $(tail -2 "$T/$n.log" | tr '\n' ' ')"; return 0; }
   # constantes e estruturas têm o mesmo nome em vários arquivos: cada um ganha o seu
   for v in $(grep -oE '^constant [a-z0-9]+ [a-z_]+ = is_function|^struct [A-Za-z_]+' "$T/$n.metal" | sed -E 's/ = is_function//' | awk '{print $NF}' | sort -u); do sed -i "s/\b$v\b/${v}_${n//./_}/g" "$T/$n.metal"; done
+  # o valor que depende da escolha do app é calculado a cada desenho; como constante, ficava preso no valor padrão (toda mistura de cor saía igual)
+  sed -i -E 's/^constant [a-z0-9]+ ([A-Za-z0-9_]+) = (is_function_constant_defined.*);$/#define \1 (\2)/' "$T/$n.metal"
 }
 export -f converte
 find "$E/entity/shaders" \( -name '*.frag' -o -name '*.vert' \) -print0 | xargs -0 -P 8 -n 1 bash -c 'converte "$0"'

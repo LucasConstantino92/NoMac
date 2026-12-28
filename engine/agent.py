@@ -124,6 +124,8 @@ def main():
         nome = os.path.splitext(os.path.basename(app))[0]
         partes = [f'{app}/{nome}', f'{app}/{nome}.debug.dylib']
         for pasta, _, arquivos in os.walk(app + '/Frameworks'):
+            if os.path.basename(pasta) == 'Flutter.framework':      # ele cita o WebKit mesmo quando o app não abre página nenhuma; quem abre é o plugin, dentro do app
+                continue
             partes += [f'{pasta}/{a}' for a in arquivos if a.endswith('.dylib') or a == os.path.basename(pasta)[:-10]]
         for f in partes:
             try:

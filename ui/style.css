@@ -37,7 +37,8 @@ nav{display:flex;flex-direction:column;min-height:0;background:var(--lado);borde
 .rodape{display:flex;padding:6px;border-top:1px solid var(--linha);color:var(--fraca)}
 .so-aparelho #oficina,.so-aparelho.com-ia #oficina{grid-template-columns:1fr}.so-aparelho aside{border:0}
 .solto #oficina{grid-template-columns:230px minmax(0,1fr)}.solto.com-ia #oficina{grid-template-columns:200px minmax(0,1fr) clamp(290px,30vw,440px)}.solto aside{display:none}
-#painel .barra #no-iphone{margin:0 0 0 auto}#painel .barra .opcao{padding:0 8px;align-items:center}#painel .barra #no-iphone[hidden]+.opcao{margin-left:auto}
+#painel .barra #relato{width:560px}#relato textarea{display:block;width:100%;margin-top:4px;padding:7px 9px;border:1px solid var(--linha);border-radius:5px;background:var(--fundo);color:var(--tinta);font:inherit;resize:vertical}#relato #relato-dados{font:12px/1.5 "JetBrains Mono",monospace}#relato p{margin:10px 0 0}
+#no-iphone{margin:0 0 0 auto}#painel .barra .opcao{padding:0 8px;align-items:center}#painel .barra #no-iphone[hidden]+.opcao{margin-left:auto}
 #terminal label{display:flex;gap:8px;align-items:center;margin-top:10px}#terminal p{margin:6px 0 0}
 #centro{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) var(--painel,minmax(110px,32%));min-width:0;min-height:0}
 #abas{display:flex;overflow-x:auto;background:var(--lado);border-bottom:1px solid var(--linha);min-height:33px;scrollbar-width:none}

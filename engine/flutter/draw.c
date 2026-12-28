@@ -29,7 +29,7 @@ static uint32_t (*tamanho)(uint32_t);
 // ---- uma passada: os desenhos que esperam ----
 typedef struct { alvo_cor t; uint8_t v[16]; uint32_t n; } limpeza;
 static limpeza limpas[8]; static uint32_t nlimpas;
-typedef struct { uint32_t v[3], id; float sx[3], sy[3], sz[3], iw[3]; int64_t X[3], Y[3], area; int32_t x0, y0, x1, y1; float zoff; uint8_t frente, reto; } tri;
+typedef struct { uint32_t v[3], id; float sx[3], sy[3], sz[3], iw[3]; int64_t X[3], Y[3], area; int32_t x0, y0, x1, y1; float zoff; uint8_t frente, reto, par; } tri;
 typedef struct { alvo_desenho d; int modo; float *pos; uint8_t *saida; uint32_t nv, cv, passo; tri *t; uint32_t nt, ct; int32_t sx0, sy0, sx1, sy1; } item;
 static item *itens; static uint32_t nitens, citens;
 static uint32_t *ini, *lista_i, *lista_t, qx, qy; static size_t c_lista;
@@ -97,6 +97,19 @@ static uint32_t indice(const alvo_desenho *d, uint32_t k) {
   uint32_t i; if (d->index_size == 2) { uint16_t s; memcpy(&s, d->indices + 2 * k, 2); i = s; } else memcpy(&i, d->indices + 4 * k, 4);
   return (uint32_t)((int64_t)i + d->base_vertex);
 }
+// Dois triângulos seguidos que formam um retângulo em pé viram um só: metade das contas e nenhuma emenda no meio.
+static int canto(const tri *t) { for (int i = 0; i < 3; i++) { int a = (i + 1) % 3, b = (i + 2) % 3; if ((t->X[i] == t->X[a] && t->Y[i] == t->Y[b]) || (t->X[i] == t->X[b] && t->Y[i] == t->Y[a])) return i; } return -1; }
+static int perto(float a, float b, float c, float d) { return fabsf(a + b - c - d) <= 1e-5f * (fabsf(a) + fabsf(b) + fabsf(c) + fabsf(d)); }
+static int retangulo(const item *it, const tri *a, const tri *b) {
+  if (!a->reto || !b->reto || a->par || a->frente != b->frente || a->zoff != b->zoff || a->iw[0] != b->iw[0] || a->area != b->area) return 0;
+  int i = canto(a), j = canto(b); if (i < 0 || j < 0 || a->X[i] == b->X[j] || a->Y[i] == b->Y[j]) return 0;
+  int p = (i + 1) % 3, q = (i + 2) % 3, u = (j + 1) % 3, v = (j + 2) % 3; if (a->X[p] != b->X[u] || a->Y[p] != b->Y[u]) { int t = u; u = v; v = t; }
+  if (a->X[p] != b->X[u] || a->Y[p] != b->Y[u] || a->X[q] != b->X[v] || a->Y[q] != b->Y[v] || a->sz[p] != b->sz[u] || a->sz[q] != b->sz[v] || !perto(a->sz[i], b->sz[j], a->sz[p], a->sz[q])) return 0;
+  const uint8_t *o = it->saida; size_t z = it->passo; const uint8_t *vi = o + a->v[i] * z, *vj = o + b->v[j] * z, *vp = o + a->v[p] * z, *vq = o + a->v[q] * z;
+  if ((a->v[p] != b->v[u] && memcmp(vp, o + b->v[u] * z, z)) || (a->v[q] != b->v[v] && memcmp(vq, o + b->v[v] * z, z))) return 0;
+  for (size_t k = 0; k + 4 <= z; k += 4) { float f[4]; memcpy(&f[0], vi + k, 4); memcpy(&f[1], vj + k, 4); memcpy(&f[2], vp + k, 4); memcpy(&f[3], vq + k, 4); if (!perto(f[0], f[1], f[2], f[3]) && memcmp(f, f + 2, 8) && (memcmp(&f[0], &f[3], 4) || memcmp(&f[1], &f[2], 4))) return 0; }
+  return 1;
+}
 // os vértices e os triângulos de um desenho
 static void prepara(void *ctx, uint32_t n, int quem) {
   item *it = &itens[n]; const alvo_desenho *d = &it->d; const alvo_pipeline *p = d->p; (void)ctx; (void)quem;
@@ -125,6 +138,8 @@ static void prepara(void *ctx, uint32_t n, int quem) {
     if (d->prim == 3) for (uint32_t k = 0; k + 2 < d->count; k += 3) corta(it, f + k, f + k + 1, f + k + 2, id++, gb);
     else for (uint32_t k = 0; k + 2 < d->count; k++) { if (k & 1) corta(it, f + k + 1, f + k, f + k + 2, id++, gb); else corta(it, f + k, f + k + 1, f + k + 2, id++, gb); }
   }
+  uint32_t n2 = 0; for (uint32_t k = 0; k < it->nt; k++) { if (n2 != k) it->t[n2] = it->t[k]; if (k + 1 < it->nt && retangulo(it, &it->t[n2], &it->t[k + 1])) { it->t[n2].par = 1; k++; } n2++; }
+  it->nt = n2;
 }
 
 // ---- os pontos de uma linha ----
@@ -141,7 +156,14 @@ static f4 le4(const uint8_t *p) { b4 b; memcpy(&b, p, 4); return __builtin_conve
 static void poe4(uint8_t *p, f4 v) { v = __builtin_elementwise_min(__builtin_elementwise_max(v, (f4)0.0f), (f4)255.0f); b4 b = __builtin_convertvector(__builtin_convertvector(v, i4), b4); memcpy(p, &b, 4); }
 static f4 un(f4 c) { return __builtin_elementwise_min(__builtin_elementwise_max(c, (f4)0.0f), (f4)1.0f); }
 
-typedef struct { const item *it; const tri *t; __isim_mtl_fragment_in f; __isim_mtl_args args; uint8_t *interp, *mapa; const item *pronto; } pincel;
+// ---- bordas suaves: como na placa de vídeo, quatro amostras por ponto ----
+// Só os pontos de borda guardam as quatro. Os outros continuam com um valor só, direto na tela, no caminho rápido.
+typedef struct { uint32_t cor[QUADRO * QUADRO][4]; float z[QUADRO * QUADRO][4]; uint8_t s[QUADRO * QUADRO][4], tem[QUADRO * QUADRO]; int nl[QUADRO], total; } amostras;
+static amostras *suaves[32]; static int suave, pede_suave;
+void nf_suave(int s) { pede_suave = s; }
+static const int AX[4] = {-32, 96, -96, 32}, AY[4] = {-96, -32, 32, 96};      // em 1/256 de ponto
+
+typedef struct { amostras *a; int tx, ty; const item *it; const tri *t; __isim_mtl_fragment_in f; __isim_mtl_args args; uint8_t *interp, *mapa; const item *pronto; } pincel;
 
 // a cor de cada ponto da linha pela função do próprio shader
 static void pesos(const tri *t, const double e[2], const double de[2], int i, float w[3], float *z, float *iw) {
@@ -179,6 +201,16 @@ static void sombra(const float *u, float x, float y, float dx, float dy, int n, 
 static int borda(int v, int n, int modo) { if (v >= 0 && v < n) return v; if (modo == 2) { v %= n; return v < 0 ? v + n : v; } return v < 0 ? 0 : n - 1; }
 static float meia(const uint8_t *p) { _Float16 h; memcpy(&h, p, 2); return (float)h; }
 
+static void misto(const alvo_desenho *d, const alvo_mistura *b, f4 sv, uint8_t *q) {
+  uint32_t ft = d->color[0].format; if (!real(ft) && !inteiro(ft)) sv = un(sv); float s[4], v[4], o[4]; memcpy(s, &sv, 16); abre(ft, q, v);
+  if (b->enabled && !inteiro(ft)) {
+    for (int k = 0; k < 3; k++) o[k] = mistura(b->op_rgb, s[k], fator(b->src_rgb, k, s, v, d->blend_color), v[k], fator(b->dst_rgb, k, s, v, d->blend_color));
+    o[3] = mistura(b->op_a, s[3], fator(b->src_a, 3, s, v, d->blend_color), v[3], fator(b->dst_a, 3, s, v, d->blend_color));
+  } else memcpy(o, s, 16);
+  for (int k = 0; k < 4; k++) if (!(b->write_mask & (8 >> k))) o[k] = v[k];
+  fecha(ft, q, o);
+}
+static int cores(pincel *p, int y, int x0, int n, const double e[2], const double de[2], int32_t *ok, int *todos, f4 *cor);
 static void linha(pincel *p, int y, int x0, int n, const double e[2], const double de[2]) {
   const item *it = p->it; const alvo_desenho *d = &it->d; const alvo_pipeline *pl = d->p; const tri *t = p->t;
   int32_t ok[QUADRO]; int tudo = 1; float w[3], z, iw;
@@ -205,9 +237,36 @@ static void linha(pincel *p, int y, int x0, int n, const double e[2], const doub
     if (!c) return; tudo = c == n;
   }
   const alvo_cor *a = &d->color[0]; const alvo_mistura *b = &pl->blend[0]; int pinta = pl->fs && a->base && (pl->fs->color_outputs & 1) && b->write_mask;
-  f4 cor[QUADRO]; int uma = 0;
-  if (pinta) switch (it->modo) {
-    case COR: memcpy(&cor[0], d->fargs.buffers[0], 16); uma = 1; break;
+  f4 cor[QUADRO]; int uma = pinta ? cores(p, y, x0, n, e, de, ok, &tudo, cor) : 0;
+  if (usa_s && m->pass) for (int i = 0; i < n; i++) if (tudo || ok[i]) ESTENCIL(i, m->pass)
+  if (pz && d->depth_write && plano && bz == 8) { float *q = (float *)pz; if (tudo) for (int i = 0; i < n; i++) q[2 * i] = z0; else for (int i = 0; i < n; i++) q[2 * i] = ok[i] ? z0 : q[2 * i]; }
+  else if (pz && d->depth_write) for (int i = 0; i < n; i++) if (tudo || ok[i]) { float v = Z(i); if (fz == 250) *(uint16_t *)(pz + 2 * i) = (uint16_t)(fminf(fmaxf(v, 0), 1) * 65535 + 0.5f); else *(float *)(pz + (size_t)i * bz) = v; }
+  if (!pinta) return;
+  // mistura com o que já está na tela
+  uint32_t ft = a->format; int simples = b->write_mask == 15 && !(b->op_rgb | b->op_a), por_cima = simples && b->enabled && b->src_rgb == 1 && b->src_a == 1 && b->dst_rgb == 5 && b->dst_a == 5, copia = simples && (!b->enabled || (b->src_rgb == 1 && b->src_a == 1 && !b->dst_rgb && !b->dst_a));
+  if ((ft == 80 || ft == 70) && (por_cima || copia)) {
+    uint8_t *q = a->base + (size_t)y * a->bpr + (size_t)x0 * 4;
+    if (uma) {
+      f4 c = un(cor[0]); float r = copia ? 0 : 1 - c.w; if (por_cima && c.w <= 0 && c.x <= 0 && c.y <= 0 && c.z <= 0) return; if (ft == 80) c = c.zyxw; c = c * 255.0f + 0.5f;
+      if (r <= 0) { uint32_t v; poe4((uint8_t *)&v, c); uint32_t *o = (uint32_t *)q; if (tudo) for (int i = 0; i < n; i++) o[i] = v; else for (int i = 0; i < n; i++) o[i] = ok[i] ? v : o[i]; return; }
+      int i = 0; if (tudo) { f8 cc = {c.x, c.y, c.z, c.w, c.x, c.y, c.z, c.w}; for (; i + 2 <= n; i += 2) { b8 o; memcpy(&o, q + 4 * i, 8); f8 v = __builtin_elementwise_min(cc + __builtin_convertvector(o, f8) * r, (f8)255.0f); o = __builtin_convertvector(__builtin_convertvector(v, i8), b8); memcpy(q + 4 * i, &o, 8); } }
+      for (; i < n; i++) if (tudo || ok[i]) poe4(q + 4 * i, c + le4(q + 4 * i) * r);
+      return;
+    }
+    for (int i = 0; i < n; i++) if (tudo || ok[i]) {
+      f4 c = un(cor[i]); if (por_cima && c.w <= 0 && c.x <= 0 && c.y <= 0 && c.z <= 0) continue; f4 k = (ft == 80 ? c.zyxw : c) * 255.0f + 0.5f; poe4(q + 4 * i, copia ? k : k + le4(q + 4 * i) * (1 - c.w));
+    }
+    return;
+  }
+  uint32_t bt = tamanho(ft); uint8_t *q = a->base + (size_t)y * a->bpr + (size_t)x0 * bt;
+  for (int i = 0; i < n; i++) if (tudo || ok[i]) {
+    misto(d, b, cor[uma ? 0 : i], q + (size_t)i * bt);
+  }
+}
+static int cores(pincel *p, int y, int x0, int n, const double e[2], const double de[2], int32_t *ok, int *todos, f4 *cor) {      // devolve 1 quando é uma cor só
+  const item *it = p->it; const alvo_desenho *d = &it->d; const alvo_pipeline *pl = d->p; const tri *t = p->t; const alvo_cor *a = &d->color[0]; float w[3], z, iw;
+  switch (it->modo) {
+    case COR: memcpy(&cor[0], d->fargs.buffers[0], 16); return 1;
     case SOMBRA: {
       float v0[2], v1[2], al[QUADRO + 8]; f4 u; pesos(t, e, de, 0, w, &z, &iw); vary(p, w); memcpy(v0, p->f.varyings, 8); pesos(t, e, de, QUADRO, w, &z, &iw); vary(p, w); memcpy(v1, p->f.varyings, 8);
       sombra(d->fargs.buffers[0], v0[0], v0[1], (v1[0] - v0[0]) / QUADRO, (v1[1] - v0[1]) / QUADRO, n, al); memcpy(&u, d->fargs.buffers[0], 16); for (int i = 0; i < n; i++) cor[i] = u * al[i]; break;
@@ -231,60 +290,97 @@ static void linha(pincel *p, int y, int x0, int n, const double e[2], const doub
     default: {
       __isim_mtl_fragment_in *f = &p->f; f->front_facing = t->frente; f->primitive_id = t->id;
       for (int i = 0; i < n; i++) {
-        if (!tudo && !ok[i]) continue;
+        if (!(*todos) && !ok[i]) continue;
         pesos(t, e, de, i, w, &z, &iw); vary(p, w); f->position[0] = x0 + i + 0.5f; f->position[1] = y + 0.5f; f->position[2] = z; f->position[3] = iw;
         if (it->modo == GERAL_LE && a->base) abre(a->format, a->base + (size_t)y * a->bpr + (size_t)(x0 + i) * tamanho(a->format), f->color_in[0]);
         f->depth_written = 0;
-        if (!pl->fs->fragment(f)) { if (tudo) { for (int k = 0; k < n; k++) ok[k] = 1; tudo = 0; } ok[i] = 0; continue; }
+        if (!pl->fs->fragment(f)) { if ((*todos)) { for (int k = 0; k < n; k++) ok[k] = 1; (*todos) = 0; } ok[i] = 0; continue; }
         memcpy(&cor[i], f->color[0], 16);
       }
     }
   }
-  if (usa_s && m->pass) for (int i = 0; i < n; i++) if (tudo || ok[i]) ESTENCIL(i, m->pass)
-  if (pz && d->depth_write && plano && bz == 8) { float *q = (float *)pz; if (tudo) for (int i = 0; i < n; i++) q[2 * i] = z0; else for (int i = 0; i < n; i++) q[2 * i] = ok[i] ? z0 : q[2 * i]; }
-  else if (pz && d->depth_write) for (int i = 0; i < n; i++) if (tudo || ok[i]) { float v = Z(i); if (fz == 250) *(uint16_t *)(pz + 2 * i) = (uint16_t)(fminf(fmaxf(v, 0), 1) * 65535 + 0.5f); else *(float *)(pz + (size_t)i * bz) = v; }
-  if (!pinta) return;
-  // mistura com o que já está na tela
-  uint32_t ft = a->format; int simples = b->write_mask == 15 && !(b->op_rgb | b->op_a), por_cima = simples && b->enabled && b->src_rgb == 1 && b->src_a == 1 && b->dst_rgb == 5 && b->dst_a == 5, copia = simples && (!b->enabled || (b->src_rgb == 1 && b->src_a == 1 && !b->dst_rgb && !b->dst_a));
-  if ((ft == 80 || ft == 70) && (por_cima || copia)) {
-    uint8_t *q = a->base + (size_t)y * a->bpr + (size_t)x0 * 4;
-    if (uma) {
-      f4 c = un(cor[0]); float r = copia ? 0 : 1 - c.w; if (por_cima && c.w <= 0 && c.x <= 0 && c.y <= 0 && c.z <= 0) return; if (ft == 80) c = c.zyxw; c = c * 255.0f + 0.5f;
-      if (r <= 0) { uint32_t v; poe4((uint8_t *)&v, c); uint32_t *o = (uint32_t *)q; if (tudo) for (int i = 0; i < n; i++) o[i] = v; else for (int i = 0; i < n; i++) o[i] = ok[i] ? v : o[i]; return; }
-      int i = 0; if (tudo) { f8 cc = {c.x, c.y, c.z, c.w, c.x, c.y, c.z, c.w}; for (; i + 2 <= n; i += 2) { b8 o; memcpy(&o, q + 4 * i, 8); f8 v = __builtin_elementwise_min(cc + __builtin_convertvector(o, f8) * r, (f8)255.0f); o = __builtin_convertvector(__builtin_convertvector(v, i8), b8); memcpy(q + 4 * i, &o, 8); } }
-      for (; i < n; i++) if (tudo || ok[i]) poe4(q + 4 * i, c + le4(q + 4 * i) * r);
-      return;
-    }
-    for (int i = 0; i < n; i++) if (tudo || ok[i]) {
-      f4 c = un(cor[i]); if (por_cima && c.w <= 0 && c.x <= 0 && c.y <= 0 && c.z <= 0) continue; f4 k = (ft == 80 ? c.zyxw : c) * 255.0f + 0.5f; poe4(q + 4 * i, copia ? k : k + le4(q + 4 * i) * (1 - c.w));
-    }
-    return;
+  return 0;
+}
+// um ponto de borda, amostra por amostra
+static void ponto(pincel *p, int y, int x, int quais, const double e[2], const double de[2]) {
+  const item *it = p->it; const alvo_desenho *d = &it->d; const alvo_pipeline *pl = d->p; const tri *t = p->t; amostras *q = p->a; int k = (y - p->ty) * QUADRO + x - p->tx; const alvo_cor *a = &d->color[0];
+  uint32_t *px = (uint32_t *)(a->base + (size_t)y * a->bpr) + x; uint8_t *pz = d->depth.base ? d->depth.base + (size_t)y * d->depth.bpr + (size_t)x * 8 : 0; uint32_t *cs = q->cor[k]; float *zs = q->z[k]; uint8_t *ss = q->s[k];
+  if (!q->tem[k]) { q->tem[k] = 1; q->nl[y - p->ty]++; q->total++; for (int i = 0; i < 4; i++) { cs[i] = *px; if (pz) { zs[i] = *(float *)pz; ss[i] = pz[4]; } } }
+  const alvo_marca *m = &d->stencil[t->frente ? 0 : 1]; uint8_t ref = (uint8_t)d->stencil_ref[t->frente ? 0 : 1]; float w[3], z, iw; pesos(t, e, de, 0, w, &z, &iw); int passa = 0;
+#define MARCA(op) { uint8_t n_ = marca_op(op, ss[i], ref); ss[i] = (uint8_t)((ss[i] & ~m->write_mask) | (n_ & m->write_mask)); }
+  for (int i = 0; i < 4; i++) if (quais & 1 << i) {
+    if (pz && d->stencil_on && !compara(m->func, (float)(ref & m->read_mask), (float)(ss[i] & m->read_mask))) { MARCA(m->fail) continue; }
+    if (pz && d->depth_func != 7 && !compara(d->depth_func, z, zs[i])) { if (d->stencil_on) MARCA(m->zfail) continue; }
+    passa |= 1 << i;
   }
-  uint32_t bt = tamanho(ft); uint8_t *q = a->base + (size_t)y * a->bpr + (size_t)x0 * bt;
-  for (int i = 0; i < n; i++) if (tudo || ok[i]) {
-    f4 sv = cor[uma ? 0 : i]; if (!real(ft) && !inteiro(ft)) sv = un(sv); float s[4], v[4], o[4]; memcpy(s, &sv, 16); abre(ft, q + (size_t)i * bt, v);
-    if (b->enabled && !inteiro(ft)) {
-      for (int k = 0; k < 3; k++) o[k] = mistura(b->op_rgb, s[k], fator(b->src_rgb, k, s, v, d->blend_color), v[k], fator(b->dst_rgb, k, s, v, d->blend_color));
-      o[3] = mistura(b->op_a, s[3], fator(b->src_a, 3, s, v, d->blend_color), v[3], fator(b->dst_a, 3, s, v, d->blend_color));
-    } else memcpy(o, s, 16);
-    for (int k = 0; k < 4; k++) if (!(b->write_mask & (8 >> k))) o[k] = v[k];
-    fecha(ft, q + (size_t)i * bt, o);
+  if (!passa) return;
+  const alvo_mistura *b = &pl->blend[0]; f4 cor[1]; int32_t ok[1] = {1}; int todos = 1, pinta = pl->fs && (pl->fs->color_outputs & 1) && b->write_mask;
+  if (pinta) { if (it->modo == GERAL_LE) { uint32_t media = 0; for (int c = 0; c < 32; c += 8) media |= ((cs[0] >> c & 255) + (cs[1] >> c & 255) + (cs[2] >> c & 255) + (cs[3] >> c & 255) + 2) / 4 << c; *px = media; } cores(p, y, x, 1, e, de, ok, &todos, cor); if (!todos && !ok[0]) return; }
+  f4 c = pinta ? un(cor[0]) : (f4)0.0f; int simples = b->write_mask == 15 && !(b->op_rgb | b->op_a), por_cima = simples && b->enabled && b->src_rgb == 1 && b->src_a == 1 && b->dst_rgb == 5 && b->dst_a == 5, copia = simples && (!b->enabled || (b->src_rgb == 1 && b->src_a == 1 && !b->dst_rgb && !b->dst_a));
+  f4 o = (a->format == 80 ? c.zyxw : c) * 255.0f + 0.5f;
+  for (int i = 0; i < 4; i++) if (passa & 1 << i) {
+    if (pz) { if (d->stencil_on && m->pass) MARCA(m->pass) if (d->depth_write) zs[i] = z; }
+    if (!pinta) continue;
+    if (copia) poe4((uint8_t *)&cs[i], o); else if (por_cima) poe4((uint8_t *)&cs[i], o + le4((uint8_t *)&cs[i]) * (1 - c.w)); else misto(d, b, c, (uint8_t *)&cs[i]);
+  }
+  if (cs[0] == cs[1] && cs[1] == cs[2] && cs[2] == cs[3] && (!pz || (zs[0] == zs[1] && zs[1] == zs[2] && zs[2] == zs[3] && ss[0] == ss[1] && ss[1] == ss[2] && ss[2] == ss[3]))) {      // voltou a ser um valor só
+    *px = cs[0]; if (pz) { *(float *)pz = zs[0]; pz[4] = ss[0]; } q->tem[k] = 0; q->nl[y - p->ty]--; q->total--;
   }
 }
+static void junta(pincel *p, const alvo_desenho *d) {      // fim do quadrado: a média das amostras vai para a tela
+  amostras *q = p->a; if (!q->total) return;
+  for (int l = 0; l < QUADRO; l++) if (q->nl[l]) {
+    uint32_t *px = (uint32_t *)(d->color[0].base + (size_t)(p->ty + l) * d->color[0].bpr) + p->tx; uint8_t *pz = d->depth.base ? d->depth.base + (size_t)(p->ty + l) * d->depth.bpr + (size_t)p->tx * 8 : 0;
+    for (int x = 0; x < QUADRO; x++) { int k = l * QUADRO + x; if (!q->tem[k]) continue; q->tem[k] = 0; const uint32_t *c = q->cor[k]; uint32_t v = 0; for (int i = 0; i < 32; i += 8) v |= ((c[0] >> i & 255) + (c[1] >> i & 255) + (c[2] >> i & 255) + (c[3] >> i & 255) + 2) / 4 << i; px[x] = v; if (pz) { *(float *)(pz + 8 * x) = q->z[k][0]; pz[8 * x + 4] = q->s[k][0]; } }
+    q->nl[l] = 0;
+  }
+  q->total = 0;
+}
 static int64_t piso(int64_t a, int64_t b) { int64_t q = a / b; return q - (a % b != 0 && (a < 0) != (b < 0)); }      // divisão para baixo
+typedef struct { int64_t ex[3], ey[3], bi[3]; int de[5], ate[5]; } lados;      // 4 amostras e o centro do ponto
+static void trecho(const tri *t, const lados *l, int k, int64_t py, int64_t px, int *de, int *ate) {      // onde um lado começa e termina em uma linha
+  int a = (k + 1) % 3; int64_t v = l->ex[k] * (py - t->Y[a]) - l->ey[k] * (px - t->X[a]) + l->bi[k], s = -l->ey[k] * 256;
+  if (s > 0) { if (v < 0) { int64_t c = (-v + s - 1) / s; if (c > *de) *de = c > QUADRO ? QUADRO : (int)c; } } else if (s < 0) { int64_t c = piso(v, -s); if (c < *ate) *ate = c < -1 ? -1 : (int)c; } else if (v < 0) *ate = -1;
+}
+static void corre(pincel *p, int y, int x, int n, const double w0[2], const double dw[2], int bx) {      // pontos inteiros: os de um valor só vão de uma vez
+  while (n > 0) {
+    int c = n; if (p->a && p->a->nl[y - p->ty]) { const uint8_t *q = p->a->tem + (y - p->ty) * QUADRO + x - p->tx; c = 0; while (c < n && !q[c]) c++; }
+    if (c) { double w[2] = {w0[0] + dw[0] * (x - bx), w0[1] + dw[1] * (x - bx)}; linha(p, y, x, c, w, dw); x += c; n -= c; }
+    if (n > 0) { double w[2] = {w0[0] + dw[0] * (x - bx), w0[1] + dw[1] * (x - bx)}; ponto(p, y, x, 15, w, dw); x++; n--; }
+  }
+}
 static void triangulo(pincel *p, const tri *t, int tx0, int ty0, int tx1, int ty1) {
   int x0 = t->x0 > tx0 ? t->x0 : tx0, y0 = t->y0 > ty0 ? t->y0 : ty0, x1 = t->x1 < tx1 ? t->x1 : tx1, y1 = t->y1 < ty1 ? t->y1 : ty1; if (x0 > x1 || y0 > y1) return;
-  int64_t ex[3], ey[3], bi[3]; double A = 1.0 / (double)t->area; p->t = t;
-  for (int k = 0; k < 3; k++) { int a = (k + 1) % 3, b = (k + 2) % 3; ex[k] = t->X[b] - t->X[a]; ey[k] = t->Y[b] - t->Y[a]; bi[k] = (ey[k] == 0 && ex[k] > 0) || ey[k] < 0 ? 0 : -1; }
+  lados l; double A = 1.0 / (double)t->area; p->t = t; int fino = p->a && p->it->modo != LETRA && p->it->modo != SOMBRA, i0 = fino ? 0 : 4, i1 = fino ? 4 : 5;      // letras e sombras já vêm com a borda suave
+  for (int k = 0; k < 3; k++) { int a = (k + 1) % 3, b = (k + 2) % 3; l.ex[k] = t->X[b] - t->X[a]; l.ey[k] = t->Y[b] - t->Y[a]; l.bi[k] = (l.ey[k] == 0 && l.ex[k] > 0) || l.ey[k] < 0 ? 0 : -1; }
+#define AMX(i) ((i) == 4 ? 0 : AX[i])
+#define AMY(i) ((i) == 4 ? 0 : AY[i])
+  int64_t px = (int64_t)x0 * 256 + 128, cima = 0, baixo = 0; uint8_t livre[3] = {0, 0, 0};
+  if (t->par) {
+    int64_t esq = t->X[0] < t->X[1] ? t->X[0] : t->X[1], dir = t->X[0] > t->X[1] ? t->X[0] : t->X[1]; if (t->X[2] < esq) esq = t->X[2]; if (t->X[2] > dir) dir = t->X[2];
+    cima = t->Y[0] < t->Y[1] ? t->Y[0] : t->Y[1]; baixo = t->Y[0] > t->Y[1] ? t->Y[0] : t->Y[1]; if (t->Y[2] < cima) cima = t->Y[2]; if (t->Y[2] > baixo) baixo = t->Y[2];
+    for (int i = i0; i < i1; i++) { int64_t a = esq - px - AMX(i), b = dir - px - AMX(i); a = a <= 0 ? 0 : (a + 255) >> 8; b = b <= 0 ? -1 : ((b + 255) >> 8) - 1; l.de[i] = a > QUADRO ? QUADRO : (int)a; l.ate[i] = b > x1 - x0 ? x1 - x0 : (int)b; }
+  } else {
+    // o lado que não passa por este pedaço não precisa de conta linha a linha
+    int64_t qx0 = (int64_t)x0 * 256, qx1 = (int64_t)x1 * 256 + 256, qy0 = (int64_t)y0 * 256, qy1 = (int64_t)y1 * 256 + 256;
+    for (int k = 0; k < 3; k++) { int a = (k + 1) % 3; int64_t cx = l.ey[k] > 0 ? qx1 : qx0, cy = l.ex[k] > 0 ? qy0 : qy1; livre[k] = l.ex[k] * (cy - t->Y[a]) - l.ey[k] * (cx - t->X[a]) + l.bi[k] >= 0;
+      cx = l.ey[k] > 0 ? qx0 : qx1; cy = l.ex[k] > 0 ? qy1 : qy0; if (l.ex[k] * (cy - t->Y[a]) - l.ey[k] * (cx - t->X[a]) + l.bi[k] < 0) return; }
+  }
+  if (!t->par) for (int i = i0; i < i1; i++) { l.de[i] = 0; l.ate[i] = x1 - x0; for (int k = 0; k < 3; k++) if (!l.ex[k] && !livre[k]) trecho(t, &l, k, 0, px + AMX(i), &l.de[i], &l.ate[i]); }      // lado em pé: igual em todas as linhas
+  double dw[2] = {(double)(-l.ey[0] * 256) * A, (double)(-l.ey[1] * 256) * A};
   for (int y = y0; y <= y1; y++) {
-    int64_t py = (int64_t)y * 256 + 128, px = (int64_t)x0 * 256 + 128, e[3], de = 0, ate = x1 - x0;
-    for (int k = 0; k < 3; k++) {      // onde cada lado começa e termina nesta linha
-      int a = (k + 1) % 3; e[k] = ex[k] * (py - t->Y[a]) - ey[k] * (px - t->X[a]); int64_t v = e[k] + bi[k], s = -ey[k] * 256;
-      if (s > 0) { if (v < 0) { int64_t c = (-v + s - 1) / s; if (c > de) de = c; } } else if (s < 0) { int64_t c = piso(v, -s); if (c < ate) ate = c; } else if (v < 0) ate = -1;
+    int64_t py = (int64_t)y * 256 + 128; int de[5], ate[5], fora0 = QUADRO, fora1 = -1, in0 = 0, in1 = QUADRO;
+    for (int i = i0; i < i1; i++) {
+      de[i] = l.de[i]; ate[i] = l.ate[i]; if (t->par) { int64_t ys = py + AMY(i); if (ys < cima || ys >= baixo) ate[i] = -1; } else for (int k = 0; k < 3; k++) if (l.ex[k] && !livre[k]) trecho(t, &l, k, py + AMY(i), px + AMX(i), &de[i], &ate[i]);
+      if (de[i] > ate[i]) { in1 = -1; de[i] = QUADRO; ate[i] = -1; continue; }
+      if (de[i] < fora0) fora0 = de[i]; if (ate[i] > fora1) fora1 = ate[i]; if (de[i] > in0) in0 = de[i]; if (ate[i] < in1) in1 = ate[i];
     }
-    if (de > ate) continue;
-    double w[2] = {(double)(e[0] - ey[0] * 256 * de) * A, (double)(e[1] - ey[1] * 256 * de) * A}, dw[2] = {(double)(-ey[0] * 256) * A, (double)(-ey[1] * 256) * A};
-    linha(p, y, x0 + (int)de, (int)(ate - de) + 1, w, dw);
+    if (fora0 > fora1) continue;
+    double w0[2]; for (int k = 0; k < 2; k++) { int a = (k + 1) % 3; w0[k] = (double)(l.ex[k] * (py - t->Y[a]) - l.ey[k] * (px - t->X[a])) * A; }
+    int x = fora0;
+#define BORDAS(fim) for (; x <= (fim); x++) { int q = 0; for (int i = 0; i < 4; i++) if (x >= de[i] && x <= ate[i]) q |= 1 << i; if (q) { double w[2] = {w0[0] + dw[0] * x, w0[1] + dw[1] * x}; ponto(p, y, x0 + x, q, w, dw); } }
+    if (in0 > in1) { BORDAS(fora1) continue; }
+    BORDAS(in0 - 1) corre(p, y, x0 + in0, in1 - in0 + 1, w0, dw, x0); x = in1 + 1; BORDAS(fora1)
   }
 }
 static void quadrado(void *ctx, uint32_t q, int quem) {
@@ -294,15 +390,18 @@ static void quadrado(void *ctx, uint32_t q, int quem) {
     for (int y = ty; y < y1; y++) { uint8_t *o = l->t.base + (size_t)y * l->t.bpr; if (n == 1) memset(o + tx, l->v[0], (size_t)(x1 - tx)); else if (n == 4) { uint32_t v; memcpy(&v, l->v, 4); for (int x = tx; x < x1; x++) ((uint32_t *)o)[x] = v; } else if (n == 8) { uint64_t v; memcpy(&v, l->v, 8); for (int x = tx; x < x1; x++) ((uint64_t *)o)[x] = v; } else for (int x = tx; x < x1; x++) memcpy(o + (size_t)x * n, l->v, n); }
   }
   if (a == b) return;
-  pincel p; memset(&p.f, 0, sizeof p.f); p.pronto = 0; p.f.args = &p.args; _Alignas(16) uint8_t v1[2048], v2[2048]; memset(v1, 0, sizeof v1); memset(v2, 0, sizeof v2); p.interp = v1; p.mapa = v2;
+  pincel p; p.a = 0; p.tx = tx; p.ty = ty; if (suave) { if (!suaves[quem]) suaves[quem] = calloc(1, sizeof(amostras)); p.a = suaves[quem]; }
+  memset(&p.f, 0, sizeof p.f); p.pronto = 0; p.f.args = &p.args; _Alignas(16) uint8_t v1[2048], v2[2048]; memset(v1, 0, sizeof v1); memset(v2, 0, sizeof v2); p.interp = v1; p.mapa = v2;
   for (; a < b; a++) {
     const item *it = &itens[lista_i[a]]; p.it = it;
     if (p.pronto != it) { p.pronto = it; if (it->modo >= GERAL && it->d.p->fs) { p.args = it->d.fargs; p.args.constant_value = it->d.constant_value; p.args.constants = it->d.p->fs_constants; if (it->d.p->fs_prepare) it->d.p->fs_prepare(&p.args); } }
     triangulo(&p, &it->t[lista_t[a]], tx, ty, tx + QUADRO - 1, ty + QUADRO - 1);
   }
+  if (p.a) junta(&p, &itens[lista_i[b - 1]].d);
 }
 void nf_termina(void) {      // desenha tudo o que esperava
   pthread_mutex_lock(&trava); if (!nitens && !nlimpas) { pthread_mutex_unlock(&trava); return; }
+  suave = pede_suave; for (uint32_t i = 0; i < nitens && suave; i++) { const alvo_desenho *d = &itens[i].d; if ((d->color[0].format != 70 && d->color[0].format != 80) || !d->color[0].base || (d->depth.base && d->depth.format != 260) || (d->stencil_t.base && d->stencil_t.base != d->depth.base)) suave = 0; }
   paralelo(nitens, prepara, 0);
   qx = ((nitens ? itens[0].d.width : limpas[0].t.width) + QUADRO - 1) / QUADRO; qy = ((nitens ? itens[0].d.height : limpas[0].t.height) + QUADRO - 1) / QUADRO; uint32_t nq = qx * qy;
   ini = realloc(ini, (nq + 2) * sizeof *ini); memset(ini, 0, (nq + 2) * sizeof *ini);

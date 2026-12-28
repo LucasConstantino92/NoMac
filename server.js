@@ -19,6 +19,7 @@ import * as xcode from './core/xcode.js';
 import { argsFor, Assist, ASSISTANTS } from './core/assist.js';
 import { Conta } from './core/account.js';
 import { link, review } from './core/publish.js';
+import { issue, report } from './core/report.js';
 import { Medidor } from './core/profiler.js';
 import { LUGARES, Simular } from './core/simulate.js';
 import { Ide } from './core/ide.js';
@@ -29,6 +30,7 @@ import { metroPort, phones } from './core/terminal.js';
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.ttf': 'font/ttf', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' };
 const UI = fileURLToPath(new URL('./ui', import.meta.url));
 const VS = fileURLToPath(new URL('./node_modules/monaco-editor/min/vs', import.meta.url));
+const VERSION = JSON.parse(await readFile(new URL('./package.json', import.meta.url), 'utf8')).version;
 const CSP = "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 
 // shell: o que depende da janela do Windows (escolher pasta, abrir terminal), dado por main.js.
@@ -125,6 +127,8 @@ export function createServer({ session, engine, store, shell, assist = new Assis
     'POST lang': async ({ lang }) => { if (!['pt', 'en', 'es'].includes(lang)) throw new Error('Idioma desconhecido.'); store.setLang(lang); session.lang = lang; return {}; },
     'GET init': async () => ({ state: session.state, log: session.log, devices: DEVICES, recent: store.recent(), ...looks(), icons: store.icons?.() ?? 'material', setup: store.setup?.() ?? null, assist: assist.view, device: device(), topo: !!store.get?.('topo'), terminal: shell.terminal ? store.get?.('terminal') ?? null : undefined, lang: store.lang?.() ?? null, ia: store.get?.('ia') ?? {} }),
     'GET doctor': () => diagnose(engine),
+    'GET report': async () => report({ version: VERSION, state: session.state, log: session.log, engine: await engine.check().catch(() => null) }),
+    'POST report': ({ title, what, text }) => { shell.browse(issue({ title: String(title ?? '').slice(0, 200), what: String(what ?? '').slice(0, 2000), text: String(text ?? '') })); return {}; },
     'POST prepare': ({ react, flutter }) => { prepare({ react: !!react, flutter: !!flutter }); return {}; },
     'POST prepare/stop': () => { preparing?.abort(); return {}; },
     'POST restart': () => { shell.restart(); return {}; },

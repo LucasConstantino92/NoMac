@@ -158,7 +158,7 @@ export class Session extends EventEmitter {
     this.model = model;
     const phone = this.engine.device(model, app, {
       lang: this.lang, espera,
-      onLine: (l) => { if (l.startsWith('NOMAC-LAYOUT ')) return void this.reading?.(JSON.parse(l.slice(13))); const c = l.match(/crash report written to .*\/([^/]+\.ips)$/); if (c) { this.reasons = { ...this.reasons, [c[1]]: this.fatal() }; this.set({ falha: c[1] }); } this.line(l); },
+      onLine: (l) => { if (l.startsWith('NOMAC-LAYOUT ')) return void this.reading?.(JSON.parse(l.slice(13))); const c = l.match(/crash report written to .*\/([^/]+\.ips)$/); if (c) { this.reasons = { ...this.reasons, [c[1]]: this.fatal() }; this.set({ falha: c[1] }); } this.waiting(l); this.line(l); },
       onFrame: (f) => {
         if (this.phone !== phone) return;
         const ys = this.tela.add(f);
@@ -172,8 +172,13 @@ export class Session extends EventEmitter {
       if (this.phone !== phone) return;
       this.phone = null;
       this.stopLive(); this.debug?.closed();
-      this.set({ device: 'off', error: r.code === 0 ? this.state.error : 'O simulador fechou sozinho. Veja o registro.' });
+      this.set({ device: 'off', espera: null, error: r.code === 0 ? this.state.error : 'O simulador fechou sozinho. Veja o registro.' });
     });
+  }
+  // O que o iPhone baixa na primeira vez que um app precisa (engine/agent.py) aparece no alto, para a pessoa saber por que o app ainda não abriu.
+  waiting(l) {
+    if (/^Preparando .*\(só na primeira vez\)/.test(l)) this.set({ espera: l.replace(/\.+$/, '') });
+    else if (this.state.espera && (/isim: launching (?!Home Screen)/.test(l) || /^(?:Câmera, vídeo e som|Páginas web) prontas?|^(?:Este Linux não permite|Não foi possível|Os pacotes das)/.test(l))) this.set({ espera: null });
   }
   async stopDevice({ keepLive } = {}) {
     const { phone } = this;
@@ -186,7 +191,7 @@ export class Session extends EventEmitter {
     await Promise.race([phone.done, new Promise((r) => { timer = setTimeout(r, 5000); })]);
     clearTimeout(timer);
     phone.kill();
-    this.set({ device: 'off' });
+    this.set({ device: 'off', espera: null });
   }
   async stop() {
     if (this.state.task) this.stopping = true;      // vale mesmo antes de o primeiro programa abrir

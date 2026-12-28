@@ -1,6 +1,19 @@
 // Textos do NoMac. A chave é o texto em português; {0}, {1}… são as partes que mudam.
 // Avisos do servidor e do motor chegam em português e passam pela mesma tabela.
 const T = {
+  // mapa do react-native-maps
+  'Mapa: o react-native-maps usa o OpenStreetMap no NoMac.': ['Map: react-native-maps uses OpenStreetMap in NoMac.', 'Mapa: react-native-maps usa OpenStreetMap en NoMac.'],
+  'Não foi possível preparar o mapa.': ['The map could not be set up.', 'No se pudo preparar el mapa.'],
+  'Aviso: esta versão do react-native-maps é antiga e pode não abrir. Use a 1.0 ou mais nova.': ['Warning: this version of react-native-maps is old and may not open. Use 1.0 or newer.', 'Aviso: esta versión de react-native-maps es antigua y puede no abrir. Usa la 1.0 o más nueva.'],
+  // relatar problema
+  'Copiar': ['Copy', 'Copiar'], 'Copiado': ['Copied', 'Copiado'],
+  'Relatar problema': ['Report a problem', 'Informar un problema'],
+  'Contar um erro para quem faz o NoMac': ['Tell the people who make NoMac about an error', 'Contar un error a quienes hacen NoMac'],
+  'O que aconteceu?': ['What happened?', '¿Qué pasó?'],
+  'Dados que vão junto': ['Details sent with it', 'Datos que van junto'],
+  'O NoMac tira nomes, pastas, e-mails e senhas que reconhece. Confira e apague o que não quiser mostrar, porque o relato fica público no GitHub.': ['NoMac removes the names, folders, emails and passwords it recognizes. Check it and delete anything you do not want to show, because the report is public on GitHub.', 'NoMac quita los nombres, carpetas, correos y contraseñas que reconoce. Revísalo y borra lo que no quieras mostrar, porque el informe es público en GitHub.'],
+  'Abrir no GitHub': ['Open on GitHub', 'Abrir en GitHub'],
+  'O texto ficou grande demais. Encurte e tente de novo.': ['The text is too long. Shorten it and try again.', 'El texto es demasiado largo. Acórtalo e inténtalo de nuevo.'],
   // câmera, vídeo e som
   'Preparando câmera, vídeo e som (só na primeira vez)': ['Setting up camera, video and sound (first time only)', 'Preparando cámara, vídeo y sonido (solo la primera vez)'],
   'Câmera, vídeo e som prontos.': ['Camera, video and sound ready.', 'Cámara, vídeo y sonido listos.'],

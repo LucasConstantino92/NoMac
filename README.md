@@ -39,6 +39,7 @@ NoMac opens **Xcode (Swift)**, **Flutter**, **Expo** and **React Native** projec
 - **Themes**: Dark, Dracula and eight more, or one created by AI from your description.
 - **File icons**: Material by default, Catppuccin, VSCode Icons and four sets of our own.
 - **One-click setup**: NoMac downloads everything it needs.
+- **Report a problem**: a button gathers the version and the last messages, removes the names, folders and passwords it recognizes, and shows you everything before opening GitHub.
 - **English, Portuguese and Spanish**, in the interface and on the simulated iPhone.
 
 ![Choosing a theme and the file icons](images/themes.png)
@@ -125,10 +126,11 @@ Flutter, Expo and React Native projects are built in a **copy** inside Linux. Th
 - Swift packages: 23 tested and working, among them Alamofire, Kingfisher, SDWebImage, Lottie, SnapKit, RxSwift, Nuke, KeychainAccess, MarkdownUI, PopupView, SwiftyJSON and swift-collections. Not working yet: ComposableArchitecture.
 - Debugging Swift evaluates variables, fields and comparisons, not any expression.
 - Performance is measured on your computer, so compare before and after a change instead of reading the numbers as an iPhone's.
-- Native libraries in Expo and React Native: checked on screen are Reanimated, Gesture Handler, React Navigation, SVG, Lottie, WebView, AsyncStorage, SQLite, SecureStore, Clipboard, NetInfo, expo-image, gradient, blur, slider, date picker, picker, camera, video, pager view and FlashList. Haptics, biometrics, notification and location permissions also answer. A few others compile but were not tried one by one. Not working yet: react-native-maps.
+- Native libraries in Expo and React Native: checked on screen are Reanimated, Gesture Handler, React Navigation, SVG, Lottie, WebView, AsyncStorage, SQLite, SecureStore, Clipboard, NetInfo, expo-image, gradient, blur, slider, date picker, picker, camera, video, pager view and FlashList. Haptics, biometrics, notification and location permissions also answer. A few others compile but were not tried one by one.
+- Maps in Expo and React Native: `react-native-maps` works with NoMac's own map, drawn from OpenStreetMap, also when the app asks for Google. Markers, callouts, lines, areas, circles, GeoJSON, tiles, dragging, camera and user location respond like in the original. Not available: satellite pictures, rotation, tilt, `takeSnapshot` and `addressForCoordinate`.
 - The simulated camera shows a sample picture. To use your own, save a `camera.jpg` or `camera.mp4` in `~/.local/share/nomac` inside the Linux part. Camera, video and sound use ffmpeg, which NoMac downloads the first time an app needs it.
 - Web pages (WebView) use WebKit for Linux, not Apple's Safari. NoMac downloads it the first time an app needs it. Taps reach the page as script events, so a page that checks for real touches can behave differently.
-- Touch is live: the screen follows your finger while you drag, including the swipe up to go home and the app switcher. Measured on one PC, scrolling draws about 40 to 50 frames per second in Swift and Expo apps, about 35 to 40 in Flutter apps and about 11 on the home screen. Flutter apps draw at 2 pixels per point, so `devicePixelRatio` is 2 instead of 3. Pinch with two fingers is not available from the mouse yet.
+- Touch is live: the screen follows your finger while you drag, including the swipe up to go home and the app switcher. Measured on one PC, scrolling draws about 40 to 50 frames per second in Swift and Expo apps, about 30 to 40 in Flutter apps and about 11 on the home screen. Flutter apps draw at 2 pixels per point, so `devicePixelRatio` is 2 instead of 3. Pinch with two fingers is not available from the mouse yet.
 - Installer: `npm run installer` creates the Windows installer. It is not code-signed yet, so Windows may show a warning.
 - Real iPhone: Expo projects open over Wi-Fi with Expo Go. The connection was checked on the computer side; it has not been confirmed on a physical iPhone yet.
 - Missing: installing Swift, Flutter and React Native apps on a real iPhone, publishing to the App Store, and the mode that runs real iOS.
