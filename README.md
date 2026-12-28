@@ -6,9 +6,9 @@
 
 **Create, build and test iPhone apps on Windows, without a Mac.**
 
-[![Download for Windows](https://img.shields.io/badge/Download-Windows_11-0078D4?style=for-the-badge)](https://github.com/lucaslessapacheco/NoMac/releases/latest/download/NoMac-0.16.0-setup.exe)
+[![Download for Windows](https://img.shields.io/badge/Download-Windows_11-0078D4?style=for-the-badge)](https://github.com/lucaslessapacheco/NoMac/releases/latest/download/NoMac-0.16.1-setup.exe)
 [![Downloads](https://img.shields.io/github/downloads/lucaslessapacheco/NoMac/total?style=for-the-badge&label=Downloads&color=8957e5)](https://github.com/lucaslessapacheco/NoMac/releases)
-[![Version 0.16.0](https://img.shields.io/badge/Version-0.16.0-2ea44f?style=for-the-badge)](#download)
+[![Version 0.16.1](https://img.shields.io/badge/Version-0.16.1-2ea44f?style=for-the-badge)](#download)
 [![License GPL 3.0](https://img.shields.io/badge/License-GPL_3.0-blue?style=for-the-badge)](LICENSE)
 [![Sponsor](https://img.shields.io/badge/Sponsor-%E2%9D%A4-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/lucaslessapacheco)
 
@@ -47,7 +47,7 @@ NoMac opens **Xcode (Swift)**, **Flutter**, **Expo** and **React Native** projec
 - **Settings**: language, themes and accounts (Apple, GitHub, Claude and Codex) in one place, on the gear or with Ctrl+,.
 - **Themes**: Dark, Dracula and eight more, or one created by AI from your description.
 - **File icons**: Material by default, Catppuccin, VSCode Icons and four sets of our own.
-- **One-click setup**: NoMac downloads everything it needs.
+- **One-click setup**: NoMac downloads everything it needs, including iTunes from Apple, which talks to the iPhone over the cable.
 - **Report a problem**: a button gathers the version and the last messages, removes the names, folders and passwords it recognizes, and shows you everything before opening GitHub.
 - **New version notice**: NoMac asks GitHub at most every 12 hours if there is a newer version, sending nothing about you or your projects. It never installs by itself.
 - **English, Portuguese and Spanish**, in the interface and on the simulated iPhone.
@@ -58,12 +58,12 @@ NoMac opens **Xcode (Swift)**, **Flutter**, **Expo** and **React Native** projec
 
 ## Download
 
-**[NoMac 0.16.0 for Windows](https://github.com/lucaslessapacheco/NoMac/releases/latest/download/NoMac-0.16.0-setup.exe)** (116 MB)
+**[NoMac 0.16.1 for Windows](https://github.com/lucaslessapacheco/NoMac/releases/latest/download/NoMac-0.16.1-setup.exe)** (117 MB)
 
 It is not code-signed yet, so Windows may show a warning. The app downloads everything else.
 
 1. Install and open NoMac.
-2. Click **Install everything**. If the computer has no WSL, Windows asks for permission and needs one restart; NoMac continues afterwards.
+2. Click **Install everything**. iTunes (about 200 MB, from Apple) is only needed for the cable, and you can untick it. If the computer has no WSL, Windows asks for permission and needs one restart; NoMac continues afterwards.
 3. Create or open an app and click **Run**.
 
 You need Windows 11, 8 GB of memory and 20 GB of free disk space. NoMac creates its own Linux system, separate from any other you have, with no user name or password to choose. Uninstalling NoMac offers to remove it.
@@ -88,7 +88,7 @@ Install **Expo Go** from the App Store, choose **In Expo Go** in the same window
 
 Click **Install on my iPhone**. The first time, it asks for three things.
 
-1. **iPhone**: connect the cable, unlock it and tap Trust. If Apple's program that talks to the iPhone is missing, click **Install Apple's program** and allow it (about 40 MB, no need for iTunes).
+1. **iPhone**: connect the cable, unlock it and tap Trust. If iTunes is missing, click **Install iTunes** and allow it.
 2. **Apple account**: you need the paid Apple Developer Program. In App Store Connect, create a team key with the App Manager role, paste the Issuer ID and choose the `.p8` file.
 3. **Build**: connect the project to GitHub, sign in to GitHub (NoMac shows a code, you paste it on GitHub's site) and let NoMac create `.github/workflows/ios-device.yml`. Push it to the main branch. Or choose a finished `.ipa`.
 
