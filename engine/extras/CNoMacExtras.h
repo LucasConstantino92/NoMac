@@ -34,6 +34,7 @@ int objc_sync_enter(id _Nonnull obj);
 int objc_sync_exit(id _Nonnull obj);
 void objc_removeAssociatedObjects(id _Nonnull object);
 #include <objc/message.h>
+id _Nullable nomac_le_json(id _Nonnull dados, unsigned long opcoes, id _Nullable *_Nonnull erro);
 static inline void nomac_fila(id _Nonnull quem, const void *_Nullable fila) { ((void (*)(id, SEL, const void *))objc_msgSend)(quem, sel_registerName("setUnderlyingQueue:"), fila); }
 #endif
 #ifdef __cplusplus

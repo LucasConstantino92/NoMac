@@ -26,25 +26,8 @@ def fontes(d):
     return [os.path.join(r, f) for r, _, fs in os.walk(d) for f in fs if f.endswith(('.swift', '.m', '.mm', '.c', '.cc', '.cpp'))]
 
 
-# O que a Foundation da Apple oferece ao Swift e a do motor ainda não.
-APOIO = '''import Foundation
-extension NSArray: @retroactive Sequence {
-  public func makeIterator() -> AnyIterator<Any> { var i = 0; return AnyIterator { guard i < self.count else { return nil }; defer { i += 1 }; return self.object(at: i) } }
-}
-extension NSDictionary: @retroactive Sequence {
-  public func makeIterator() -> AnyIterator<(key: Any, value: Any)> {
-    let k = self.allKeys; var i = 0
-    return AnyIterator { guard i < k.count else { return nil }; defer { i += 1 }; return (key: k[i], value: self.object(forKey: k[i])!) }
-  }
-}
-extension UserDefaults {
-  func persistentDomain(forName n: String) -> [String: Any]? { self.dictionaryRepresentation() }
-}
-'''
-
-
 def ajusta_swift(raiz):
-    """Só na cópia: acrescenta o apoio e marca como @MainActor as classes que na Apple já são por causa do delegate."""
+    """Só na cópia: marca como @MainActor as classes que na Apple já são por causa do delegate."""
     for f in fontes(raiz):
         if f.endswith('.swift') and os.path.basename(f) != 'Package.swift':
             t = ler(f)
@@ -53,32 +36,24 @@ def ajusta_swift(raiz):
                 n = re.sub(r'\bdealloc\(\)', 'nomacFim()', re.sub(r'\bfunc dealloc\(\)', '@MainActor func dealloc()', n))
             if n != t:
                 grava(f, n)
-            a = os.path.join(os.path.dirname(f), 'NoMacApoio.swift')
-            if not any(os.path.isfile(os.path.join(d, 'NoMacApoio.swift')) for d in _acima(f, raiz)):
-                grava(a, APOIO)
-
-
-def _acima(f, raiz):
-    """As pastas do mesmo alvo: de Sources/ALVO até a do arquivo."""
-    partes = os.path.relpath(os.path.dirname(f), raiz).split(os.sep)
-    alvo = os.path.join(raiz, *partes[:2])
-    return [r for r, _, _ in os.walk(alvo)]
 
 
 def ajustes_c(pasta):
     """O SwiftPM da Apple compila Objective-C com ARC; o do motor não. Liga só em quem não compila sem ele, porque o ARC também recusa chamadas que o SDK daqui não conhece."""
-    if not any(f.endswith(('.m', '.mm')) and '__weak' in ler(f) for f in fontes(pasta)):
+    objc = [f for f in fontes(pasta) if f.endswith(('.m', '.mm'))]
+    if not objc:
         return ''
+    arc = any('__weak' in ler(f) for f in objc)
     for f in fontes(pasta):      # o que a localização da Apple tem e a do motor não; a posição daqui é sempre simulada
         t = ler(f)
         n = re.sub(r'@\(\w+\.sourceInformation\.isSimulatedBySoftware\)', '@YES', t).replace('CLActivityTypeMaritime', '((CLActivityType)6)') if f.endswith(('.m', '.mm')) else t
         if n != t:
             grava(f, n)
     # O Xcode junta sozinho os frameworks citados no código; aqui é preciso dizer quais são.
-    usa = sorted({x for f in fontes(pasta) + [os.path.join(r, h) for r, _, fs in os.walk(pasta) for h in fs if h.endswith('.h')] for x in re.findall(r'^\s*[#@]import\s+<?(\w+)(?:/\w+\.h>|;)', ler(f), re.M)
+    usa = sorted({x for f in fontes(pasta) + [os.path.join(r, h) for r, _, fs in os.walk(pasta) for h in fs if h.endswith('.h')] for x in re.findall(r'^\s*[#@]import\s+[<"]?(\w+)(?:/\w+\.h[>"]|;)', ler(f), re.M)
                   if glob.glob(os.path.expanduser(f'~/.local/lib/isim/*/sdk/System/Library/Frameworks/{x}.framework'))})
-    return ('\nfor t in package.targets where t.type == .regular { t.cSettings = (t.cSettings ?? []) + '
-            '[.unsafeFlags(["-fobjc-arc"])]; t.linkerSettings = (t.linkerSettings ?? []) + [' + ', '.join(f'.linkedFramework("{x}")' for x in usa) + '] }\n')
+    return ('\nfor t in package.targets where t.type == .regular { ' + ('t.cSettings = (t.cSettings ?? []) + [.unsafeFlags(["-fobjc-arc"])]; ' if arc else '') +
+            't.linkerSettings = (t.linkerSettings ?? []) + [' + ', '.join(f'.linkedFramework("{x}")' for x in usa) + '] }\n')
 
 
 def pacote_do_plugin(nome, raiz, destino):

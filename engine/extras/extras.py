@@ -27,6 +27,32 @@ CABECALHOS = [
 ]
 
 
+# Métodos opcionais que a Apple tem nestes protocolos e o motor não. Só para o Objective-C (o Swift vê a versão de cima).
+CABECALHOS_C = [
+    ('Foundation.framework/Headers/NSURLSession.h', '@protocol NSURLSessionTaskDelegate <NSURLSessionDelegate>', '@class NSURLSessionTaskMetrics;\n@protocol NSURLSessionTaskDelegate <NSURLSessionDelegate>'),
+    ('UIKit.framework/Headers/UIApplication.h', '- (BOOL)application:(UIApplication *)app openURL:(NSURL *)url options:',
+     '- (BOOL)application:(UIApplication *)app openURL:(NSURL *)url sourceApplication:(nullable NSString *)de annotation:(id)nota;\n- (BOOL)application:(UIApplication *)app handleOpenURL:(NSURL *)url;\n- (BOOL)application:(UIApplication *)app openURL:(NSURL *)url options:'),
+    ('Foundation.framework/Headers/NSURLSession.h', '- (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task didCompleteWithError:',
+     '- (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task didFinishCollectingMetrics:(NSURLSessionTaskMetrics *)metrics;\n- (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task didCompleteWithError:'),
+    ('Foundation.framework/Headers/NSURLSession.h', '- (void)URLSession:(NSURLSession *)session dataTask:(NSURLSessionDataTask *)dataTask didReceiveData:',
+     '- (void)URLSession:(NSURLSession *)session dataTask:(NSURLSessionDataTask *)dataTask didBecomeDownloadTask:(NSURLSessionDownloadTask *)downloadTask;\n- (void)URLSession:(NSURLSession *)session dataTask:(NSURLSessionDataTask *)dataTask didReceiveData:'),
+]
+
+
+def _trocas(sdk, pasta, lista, arquivo):
+    nomes, roots = {}, []
+    for rel, de, para in lista:
+        alvo = sdk / 'System/Library/Frameworks' / rel
+        copia = pasta / (arquivo.split('.')[0] + '_' + rel.replace('/', '_'))
+        texto = nomes.get(rel) or (alvo.read_text() if alvo.exists() else '')
+        nomes[rel] = texto.replace(de, para)
+        if texto:
+            copia.write_text(nomes[rel])
+            if not any(r['name'] == str(alvo.resolve()) for r in roots):
+                roots.append({'name': str(alvo.resolve()), 'type': 'file', 'external-contents': str(copia)})
+    (pasta / arquivo).write_text(json.dumps({'version': 0, 'case-sensitive': 'true', 'use-external-names': False, 'roots': roots}))
+
+
 def preparar(exe):
     pasta = _preparar(exe)
     PRONTAS[:] = [pasta] if pasta else []
@@ -50,32 +76,28 @@ def _preparar(exe):
             return pasta
         shutil.rmtree(pasta, ignore_errors=True)
         pasta.mkdir()
-        nomes, roots = {}, []
-        for rel, de, para in CABECALHOS:
-            alvo = sdk / 'System/Library/Frameworks' / rel
-            copia = pasta / rel.replace('/', '_')
-            texto = nomes.get(rel) or (alvo.read_text() if alvo.exists() else '')
-            nomes[rel] = texto.replace(de, para)
-            if texto:
-                copia.write_text(nomes[rel])
-                if not any(r['name'] == str(alvo.resolve()) for r in roots):
-                    roots.append({'name': str(alvo.resolve()), 'type': 'file', 'external-contents': str(copia)})
-        (pasta / 'troca.yaml').write_text(json.dumps({'version': 0, 'case-sensitive': 'true', 'use-external-names': False, 'roots': roots}))
+        _trocas(sdk, pasta, CABECALHOS, 'troca.yaml')
+        _trocas(sdk, pasta, CABECALHOS_C, 'troca-c.yaml')
         for f in ('CNoMacExtras.h', 'NoMacObjC.h', 'NoMacShared.h', 'NoMacBridge.h', 'module.modulemap'):
             shutil.copy(AQUI / f, pasta / f)
         (pasta / 'CoreServices').mkdir()
         shutil.copytree(AQUI / 'MachO', pasta / 'MachO')
+        shutil.copytree(AQUI / 'c', pasta, dirs_exist_ok=True)
         (pasta / 'CoreServices/CoreServices.h').write_text('#import <MobileCoreServices/MobileCoreServices.h>\n')
         (pasta / 'CoreServices/module.modulemap').write_text('module CoreServices [system] {\n  header "CoreServices.h"\n  export *\n}\n')
         limpo = {k: v for k, v in os.environ.items() if k not in ('CPATH', 'CLANG', 'LIBRARY_PATH')}      # o React Native usa outros
         with open(pasta / 'registro', 'w') as reg:
             objc = subprocess.run([str(exe), 'cc', '-fobjc-arc', '-I', str(pasta), '-c', str(AQUI / 'NoMacObjC.m'), '-o', str(pasta / 'NoMacObjC.o')], stdout=reg, stderr=reg, env=limpo).returncode == 0
+            ar = str(next((a for a in Path.home().glob('.local/share/swiftly/toolchains/*/usr/bin/llvm-ar')), 'llvm-ar'))
+            objc = objc and subprocess.run([str(exe), 'cc', '-fobjc-arc', '-Wno-everything', '-c', str(AQUI / 'NoMacSistema.m'), '-o', str(pasta / 'NoMacSistema.o')], stdout=reg, stderr=reg, env=limpo).returncode == 0 \
+                and subprocess.run([ar, '--format=darwin', 'rcs', str(pasta / 'libNoMacSistema.a'), str(pasta / 'NoMacSistema.o')], stdout=reg, stderr=reg, env=limpo).returncode == 0
+            objc = objc and subprocess.run([str(exe), 'swiftc', '-parse-as-library', '-module-name', 'NoMacTroca', '-swift-version', '5', '-I', str(pasta), *vfs(pasta), '-wmo', '-c', str(AQUI / 'NoMacTroca.swift'),
+                                            '-o', str(pasta / 'NoMacTroca.o')], stdout=reg, stderr=reg, env=limpo).returncode == 0
             for m in MODULOS:
                 r = subprocess.run([str(exe), 'swiftc', '-parse-as-library', '-module-name', m, '-module-link-name', m, '-swift-version', '5', '-I', str(pasta), *vfs(pasta),
                                     '-emit-module', '-emit-module-path', str(pasta / f'{m}.swiftmodule'), '-wmo', '-c', str(AQUI / f'{m}.swift'), '-o', str(pasta / f'{m}.o')], stdout=reg, stderr=reg, env=limpo)
                 if r.returncode == 0:
-                    ar = next((a for a in Path.home().glob('.local/share/swiftly/toolchains/*/usr/bin/llvm-ar')), 'llvm-ar')
-                    r = subprocess.run([str(ar), '--format=darwin', 'rcs', str(pasta / f'lib{m}.a'), str(pasta / f'{m}.o')], stdout=reg, stderr=reg, env=limpo)
+                    r = subprocess.run([ar, '--format=darwin', 'rcs', str(pasta / f'lib{m}.a'), str(pasta / f'{m}.o')], stdout=reg, stderr=reg, env=limpo)
                 if r.returncode or not objc:
                     print(f'warning: NoMac: {m} não ficou pronto; algumas bibliotecas podem não compilar', file=sys.stderr)
                     return None
@@ -111,7 +133,9 @@ def sinais(pasta, arquivos):
         quer.append('NoMacExtrasLocal')
     if usa & {'AVFoundation', 'AVKit'}:
         quer.append('NoMacExtrasVideo')
-    fora = ['-I', str(pasta), '-I', str(pasta / 'MachO'), '-I', str(pasta / 'CoreServices'), *vfs(pasta), '-Xcc', '-DNS_SWIFT_NONISOLATED=', '-Xcc', '-DAPI_TO_BE_DEPRECATED=100000']
+    fora = ['-I', str(pasta), '-I', str(pasta / 'MachO'), '-I', str(pasta / 'CoreServices'), *vfs(pasta), '-Xcc', '-DNS_SWIFT_NONISOLATED=', '-Xcc', '-DAPI_TO_BE_DEPRECATED=100000',
+            '-Xcc', '-DDEPRECATED_MSG_ATTRIBUTE(s)=__attribute__((deprecated(s)))', '-Xcc', '-D__deprecated_msg(s)=__attribute__((deprecated(s)))', '-Xcc', '-D__unused=__attribute__((unused))',
+            '-Xcc', '-D__ISIM_AV_I_macosx(v)=', '-Xcc', '-D__ISIM_AV_U_macosx=', '-Xcc', '-D__ISIM_AV_D_macosx(a,b)=']
     for m in quer:
         fora += ['-Xfrontend', '-import-module', '-Xfrontend', m]
     return fora
@@ -222,7 +246,7 @@ def apaga(t, i, f):
 # No iPhone estes frameworks já vêm junto com o UIKit ou o AVFoundation; no motor é preciso pedir cada um.
 TRAZ = [(r'AV[A-Z]\w+', 'AVFoundation'), (r'k?CGImage(?:Destination|Source|Property|Metadata|Animation)', 'ImageIO'), (r'k?CI(?:Image|Context|Filter|Color|Vector|Detector|Format)\b', 'CoreImage'),
         (r'(?:kSec|errSec|Sec[A-Z])', 'Security'), (r'k?CM(?:Time|Sample|Video|Format|Audio|Block|Clock)', 'CoreMedia'), (r'k?CV(?:Pixel|Image|Buffer|Return|Metal)', 'CoreVideo'),
-        (r'(?:AudioServices|kAudio|AudioStream|AudioBuffer|AudioComponent|AudioFile)', 'AudioToolbox'), (r'k?CT(?:Font|Line|Run|Frame|Typesetter)', 'CoreText'),
+        (r'(?:AudioServices|kAudio|AudioStream|AudioBuffer|AudioComponent|AudioFile)', 'AudioToolbox'), (r'CT(?:Radio|Telephony|Carrier|Cellular)', 'CoreTelephony'), (r'k?CT(?:Font|Line|Run|Frame|Typesetter)', 'CoreText'),
         (r'CA(?:Transaction|Layer|\w+Layer|\w*Animation|MediaTiming\w*|DisplayLink)\b', 'QuartzCore'), (r'(?:UTType|kUTType)', 'UniformTypeIdentifiers'),
         (r'CL(?:Location|Geocoder|Placemark|Authorization)', 'CoreLocation'), (r'(?:objc_|class_|method_|ivar_|sel_|protocol_)', 'ObjectiveC'), (r'(?:OSLog|os_log|OSSignposter|Logger)\b', 'os')]
 
@@ -265,6 +289,14 @@ def conserta(t, linha, coluna, erro):
             i += 1
     if "'userInfo' is a get-only property" in erro and '.userInfo' in texto_linha:
         return t[:comeco] + texto_linha.replace('.userInfo', '.nomacUserInfo') + t[comeco + len(texto_linha):]
+    if "'NSExceptionName' (aka 'NSString') is not implicitly convertible to 'String'" in erro and 'NSExceptionName(' in texto_linha:
+        return t[:comeco] + texto_linha.replace('NSExceptionName(', 'String(') + t[comeco + len(texto_linha):]
+    # Uma fila: em Objective-C é um objeto, no Swift do motor é outra classe.
+    if re.match(r"cannot (?:assign|convert) value of type 'DispatchQueue\??' to (?:expected argument )?type '(?:any )?NSObject", erro):
+        if m := re.match(r'(.*?[^=!<>]=\s*)([^=\s].*?)\s*$', texto_linha):
+            return t[:comeco] + f'{m.group(1)}({m.group(2)})._nomacObjeto' + t[comeco + len(texto_linha):]
+    if 'its type cannot be represented in Objective-C' in erro and re.search(r':\s*DispatchQueue\b', texto_linha):
+        return t[:comeco] + texto_linha.replace('@objc ', '', 1) + t[comeco + len(texto_linha):]
     if "cannot call value of non-function type 'Date?'" in erro and 'currentDate()' in texto_linha:
         return t[:comeco] + texto_linha.replace('currentDate()', 'currentDate') + t[comeco + len(texto_linha):]
     if (m := re.search(r"has no member '__(\w+)'", erro)) and '.__' + m.group(1) in texto_linha:
@@ -306,10 +338,16 @@ def conserta(t, linha, coluna, erro):
             return None
         novo = f'{{ nomacPrincipal {{ {c.group(1)} }} }}' if c and not re.match(r'.*\bin\b', c.group(1)) else f'nomacPrincipal {{ {v} }}'
         return t[:comeco] + m.group(1) + novo + t[comeco + len(texto_linha):]
+    # A classe que nós marcamos como da tela principal (prepare.py) trabalha também fora dela: volta a ser como no original.
+    if ('main actor-isolated' in erro and 'nonisolated context' in erro or 'can not be referenced from a Sendable closure' in erro or erro.endswith('cannot have a global actor')) \
+            and (m := [x for x in re.finditer(r'^@MainActor (?=(?:\w+ )*class \w+)', t[:comeco], re.M)]):
+        return t[:m[-1].start()] + ' ' * 11 + t[m[-1].end():]
     # Um valor inicial da tela principal não vale em um init de fora dela: o init passa para lá também.
     if ('main actor-isolated' in erro and 'nonisolated context' in erro) or erro.startswith('return from initializer without initializing all stored properties'):
         recuo = len(texto_linha) - len(texto_linha.lstrip())
         for m in reversed(list(re.finditer(r'^([ \t]*)((?:@\w+[ \t]+)*(?:(?:public|private|fileprivate|internal|package|open|final|static|class|override|mutating|convenience|required)[ \t]+)*(?:func|init|var|subscript)\b)', t[:comeco + len(texto_linha)], re.M))):
+            if re.search(r'\bvar$', m.group(2)) and m.group(1) and not re.match(r'[^\n]*\{\s*$', t[m.end():].split('\n', 1)[0]) and not re.search(r'\b(?:private|public|internal|static|final|override)\b', m.group(2)) and m.start() != comeco:
+                continue        # uma variável de dentro de uma função
             if len(m.group(1)) < max(recuo, 1) + erro.startswith('return') or m.start() == comeco:
                 if '@MainActor' in m.group(0) or 'nonisolated' in m.group(0):
                     return None
@@ -334,6 +372,22 @@ def dono(t, i):
     return m.group(0) if m else ''
 
 
+# Trechos que o motor não aceita em bibliotecas conhecidas: (nome do arquivo, como é, como fica). Só na cópia (compile_app.py).
+TRECHOS = {
+    # Crashlytics: o que lê o estado do processador na hora da queda não existe no simulador. Erros registrados pelo app continuam.
+    'FIRCLSFeatures.h': [('#define CLS_COMPACT_UNWINDED_ENABLED 1', '#define CLS_COMPACT_UNWINDED_ENABLED 0'),
+                         ('#define CLS_DWARF_UNWINDING_ENABLED 1', '#define CLS_DWARF_UNWINDING_ENABLED 0'),
+                         ('#define CLS_USE_SIGALTSTACK (!TARGET_OS_WATCH && !TARGET_OS_TV)', '#define CLS_USE_SIGALTSTACK 0'),
+                         ('#define CLS_CAN_SUSPEND_THREADS !TARGET_OS_WATCH', '#define CLS_CAN_SUSPEND_THREADS 0'),
+                         ('#define CLS_MACH_EXCEPTION_SUPPORTED (!TARGET_OS_WATCH && !TARGET_OS_TV)', '#define CLS_MACH_EXCEPTION_SUPPORTED 0'),
+                         ('#define CLS_SIGNAL_SUPPORTED !TARGET_OS_WATCH', '#define CLS_SIGNAL_SUPPORTED 0')],
+    'FIRCLSUtility.m': [('#include "Crashlytics/Crashlytics/Helpers/FIRCLSUtility.h"', '#include <sys/ucontext.h>\n#include "Crashlytics/Crashlytics/Helpers/FIRCLSUtility.h"')],
+    'FIRCLSBinaryImage.m': [('#include "Crashlytics/Crashlytics/Components/FIRCLSBinaryImage.h"', '#include <sys/ucontext.h>\n#include "Crashlytics/Crashlytics/Components/FIRCLSBinaryImage.h"')],
+    'FIRCLSApplicationIdentifierModel.m': [('- (nullable instancetype)init {', '- (instancetype)init {')],
+    # As classes de internet do motor não aceitam filhas; os cookies ficam em um pote separado, do próprio motor.
+    'GTMSessionFetcher.m': [('@implementation GTMSessionCookieStorage {', '@interface NoMacGTMCookies : NSObject @end @implementation NoMacGTMCookies {'),
+                            ('[[GTMSessionCookieStorage alloc] init]', '(id)[NSHTTPCookieStorage sharedCookieStorageForGroupContainerIdentifier:@"nomac.gtm"]'),],
+}
 ATALHOS = Path.home() / '.local/share/nomac/atalhos'
 
 
@@ -346,6 +400,12 @@ def atalhos(saida):
         if f != h and not a.exists() and any((p / f'System/Library/Frameworks/{f}.framework/Headers/{f}.h').exists() for p in SDKS):
             a.parent.mkdir(parents=True, exist_ok=True)
             a.write_text(f'#import <{f}/{f}.h>\n')
+            novo = True
+    for h in set(re.findall(r"'dispatch/(\w+)\.h' file not found", saida)):
+        a = ATALHOS / 'dispatch' / f'{h}.h'
+        if h != 'dispatch' and not a.exists():
+            a.parent.mkdir(parents=True, exist_ok=True)
+            a.write_text('#include <dispatch/dispatch.h>\n')
             novo = True
     # Bibliotecas do React Native que pedem um cabeçalho dele sem dizer a pasta.
     for h in set(re.findall(r"error: '(RCT\w+|\w+Spec)\.h' file not found", saida)):
@@ -480,6 +540,13 @@ class Copia:
                 t = self.texto(f)
                 if f'typealias {nome} =' not in t:
                     self.guardar(f, t + f'\ntypealias {nome} = ExpoModulesCore.{nome}\n')
+                    mudou = True
+            # O mesmo com o SwiftUI, quando o outro candidato vem de um framework pronto (Transaction, do Firestore).
+            outro = re.search(rf'^/[^\n:]*/(\w+)\.framework/Headers/[^\n:]*:\d+:\d+: note: found this candidate', saida, re.M)
+            if outro and re.search(rf'^(?:SwiftUI|Combine)\.{nome}:', saida, re.M):
+                f = next((a for a in sorted(arquivos) if f'import {outro.group(1)}' in self.texto(a)), None)
+                if f and f'typealias {nome} =' not in self.texto(f):
+                    self.guardar(f, self.texto(f) + f'\npublic typealias {nome} = {outro.group(1)}.{nome}\n')
                     mudou = True
         for f, erros in por.items():
             t = antes = self.texto(f)

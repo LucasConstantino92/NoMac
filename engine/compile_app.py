@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -23,6 +24,7 @@ import extras  # noqa: E402
 compiler, resource, dump = b.run_compiler, b.copy_resource, b.dump_package
 PECAS, LINGUA = extras.preparar(exe), {}
 FILA, OBJETOS = [], {}      # os arquivos em C de um pacote compilam juntos
+TROCAS, BINARIOS, PEDIDOS, ONDE = [], [], set(), []      # @import em Objective-C: textos adaptados, módulos pedidos e a pasta dos resumos deles
 equipe = ThreadPoolExecutor(max_workers=max(2, min(6, (os.cpu_count() or 2) - 2)))
 
 
@@ -49,6 +51,45 @@ class Sistema:
 b.os = Sistema()
 
 
+class Tela:
+    """O que cada compilação em paralelo escreve fica com ela, para poder ser lido."""
+    def __init__(self, real):
+        self.real, self.meu = real, threading.local()
+
+    def write(self, t):
+        (getattr(self.meu, 'texto', None) or self.real).write(t)
+
+    def __getattr__(self, nome):
+        return getattr(self.real, nome)
+
+
+sys.stderr = Tela(sys.stderr)
+
+
+def compila_um(cmd):
+    """Um arquivo em C. Se faltar um cabeçalho que a Apple tem separado, cria o atalho e tenta de novo."""
+    plugin = '/.packages/' in cmd[cmd.index('-c') + 1]
+    for vez in range(12):
+        sys.stderr.meu.texto = saida = io.StringIO()
+        try:
+            compiler(cmd)
+            fim = None
+        except SystemExit as e:
+            fim = e
+        finally:
+            sys.stderr.meu.texto = None
+        if fim and extras.atalhos(saida.getvalue()):
+            continue
+        # Um plugin escrito sem ARC, ou que chama algo que o motor não declara, só compila sem ele.
+        if fim and plugin and '-fobjc-arc' in cmd and re.search(r'error: .*(?:ARC|no known (?:class|instance) method|no visible @interface)', saida.getvalue()):
+            cmd = ['-fno-objc-arc' if c == '-fobjc-arc' else c for c in cmd]
+            continue
+        break
+    sys.stderr.write(saida.getvalue())
+    if fim:
+        raise fim
+
+
 def compila_c(cmd):
     if '-fno-objc-arc' in cmd and not cmd[-1].endswith('-arc'):
         cmd[cmd.index('-fno-objc-arc')] = '-fobjc-arc'      # o SwiftPM liga o ARC em Objective-C
@@ -56,13 +97,14 @@ def compila_c(cmd):
     i = cmd.index('-o') + 1
     fonte, o = cmd[cmd.index('-c') + 1], cmd[i]
     if PECAS and fonte.endswith(('.c', '.m', '.mm', '.cc', '.cpp', '.cxx')):
-        cmd += ['-I', str(PECAS), '-include', str(PECAS / 'NoMacObjC.h')]
+        cmd += ['-I', str(PECAS), '-I', str(extras.ATALHOS), '-include', str(PECAS / 'NoMacObjC.h')]
+        cmd += ['-ivfsoverlay', str(PECAS / 'troca-c.yaml')] + [x for t in TROCAS for x in ('-ivfsoverlay', t)] + [x for p in ONDE for x in ('-I', p)]
     # Dois arquivos com o mesmo nome em pastas diferentes não podem virar o mesmo objeto.
     n = OBJETOS.setdefault(o, [])
     if n:
         cmd[i] = f'{o[:-2]}.{len(n)}.o'
     n.append(cmd[i])
-    FILA.append(equipe.submit(compiler, cmd))
+    FILA.append(equipe.submit(compila_um, cmd))
 
 
 def espera():
@@ -72,9 +114,99 @@ def espera():
         raise erros[0]
 
 
+def importa(path):
+    """@import só existe com os módulos do clang, que o motor não liga em Objective-C: vira um #import do resumo do módulo."""
+    if not PECAS or not ('/checkouts/' in path or '/.packages/' in path):
+        return
+    r = subprocess.run(['grep', '-rlE', '--include=*.h', '--include=*.m', '--include=*.mm', r'^\s*@import |-Swift\.h[">]|isEqual:\(id\)' + ''.join('|' + re.escape(de) for v in extras.TRECHOS.values() for de, _ in v), path], capture_output=True, text=True)
+    roots, pasta = [], PECAS / 'importa' / re.sub(r'\W', '_', path)
+    for f in sorted(r.stdout.split('\n')):
+        if not f or re.search(r'/(?:tests?|examples?|samples?)/', f[len(path):], re.I):
+            continue
+        t = Path(f).read_text(errors='replace')
+        PEDIDOS.update(re.findall(r'^\s*@import\s+(\w+)', t, re.M) + re.findall(r'([\w]+)-Swift\.h[">]', t))
+        n = re.sub(r'^([ \t]*)@import\s+(\w+)\s*;', r'\1#import <NoMacModulo/\2.h>', t, flags=re.M)
+        n = re.sub(r'^([ \t]*)@import\s+(\w+)\.(\w+)\s*;', r'\1#import <\2/\3.h>', n, flags=re.M)
+        if 'NS_ASSUME_NONNULL_BEGIN' in n and f.endswith(('.m', '.mm')):
+            n = n.replace('isEqual:(id)', 'isEqual:(nullable id)')      # o motor declara este valor como opcional
+        for de, para in extras.TRECHOS.get(os.path.basename(f), []):
+            n = n.replace(de, para)
+        if n != t:
+            copia = pasta / os.path.relpath(f, path)
+            copia.parent.mkdir(parents=True, exist_ok=True)
+            grava(str(copia), n)
+            roots.append({'name': f, 'type': 'file', 'external-contents': str(copia)})
+    if roots:
+        grava(f'{pasta}.yaml', json.dumps({'version': 0, 'case-sensitive': 'true', 'use-external-names': False, 'roots': roots}))
+        if f'{pasta}.yaml' not in TROCAS:
+            TROCAS.append(f'{pasta}.yaml')
+
+
+def binario(self, pkg_dir, m, t):
+    """Uma biblioteca que já vem pronta (xcframework): só os textos dela passam por ajuste, em cópia."""
+    vistos = []
+    add = self.b.add_binary
+    self.b.add_binary = lambda caminho, res: (vistos.append(caminho), add(caminho, res))[1]
+    try:
+        r = pronto(self, pkg_dir, m, t)
+    finally:
+        del self.b.add_binary
+    roots, pasta = [], PECAS and PECAS / 'importa' / re.sub(r'\W', '_', t['name'])
+    for f in (f for v in vistos if PECAS for f in sorted(Path(v).glob('*-simulator/**/*'))):
+        if f.suffix not in ('.h', '.swiftinterface') or not f.is_file():
+            continue
+        antes = f.read_text(errors='replace')
+        if f.suffix == '.h':       # para o Swift do motor uma fila é um ponteiro, e não pode ser guardada como objeto
+            depois = re.sub(r'(@property\s*\([^)]*\bstrong\b[^)]*\)\s*)dispatch_queue_t\b', r'\1NSObject *', antes)
+        else:                      # no iOS novo parte do SwiftUI mudou de nome por dentro
+            depois = re.sub(r'\bSwiftUICore\b', 'SwiftUI', antes)
+        if depois != antes:
+            copia = pasta / str(f).lstrip('/')
+            copia.parent.mkdir(parents=True, exist_ok=True)
+            grava(str(copia), depois)
+            roots.append({'name': str(f.resolve()), 'type': 'file', 'external-contents': str(copia)})
+    if roots:
+        grava(f'{pasta}.yaml', json.dumps({'version': 0, 'case-sensitive': 'true', 'use-external-names': False, 'roots': roots}))
+        if f'{pasta}.yaml' not in BINARIOS:
+            BINARIOS.append(f'{pasta}.yaml')
+    return r
+
+
+def resumos(builder):
+    """A pasta com NoMacModulo/NOME.h de cada módulo que alguém pede com @import. Quem não é de um pacote é um framework."""
+    base = Path(builder.outdir).resolve() / 'obj/nomac-modulos'
+    if str(base) not in ONDE:
+        (base / 'NoMacModulo').mkdir(parents=True, exist_ok=True)
+        ONDE[:] = [str(base)]
+    for m in PEDIDOS:
+        if not (base / f'NoMacModulo/{m}.h').exists():
+            (base / f'NoMacModulo/{m}.h').write_text(f'#import <{m}/{m}.h>\n')
+    return base
+
+
+def resume(base, pkg_dir, t):
+    nome = t['name']
+    if nome not in PEDIDOS:
+        return
+    if (base / f'{nome}-Swift.h').exists():
+        texto = f'#import "{base}/{nome}-Swift.h"\n'
+    else:
+        inc = os.path.join(pkg_dir, t.get('path') or f'Sources/{nome}', t.get('publicHeadersPath') or 'include')
+        mapa = os.path.join(inc, 'module.modulemap')
+        cab = [os.path.join(inc, h) for h in re.findall(r'^\s*(?:umbrella\s+)?header\s+"([^"]+)"', Path(mapa).read_text(), re.M)] if os.path.exists(mapa) else []
+        cab = cab or [c for c in (f'{inc}/{nome}/{nome}.h', f'{inc}/{nome}.h') if os.path.exists(c)][:1]
+        cab = cab or sorted(os.path.join(d, f) for d, _, fs in os.walk(inc) for f in fs if f.endswith('.h'))
+        texto = ''.join(f'#import "{os.path.normpath(c)}"\n' for c in cab)
+    if texto:
+        grava(str(base / f'NoMacModulo/{nome}.h'), texto)
+
+
 def source_target(self, *a, **k):
+    base = resumos(self.b) if PECAS else None
     r = origem(self, *a, **k)
     espera()
+    if base:
+        resume(base, a[0], a[2])
     vez = {}
     for i, o in enumerate(r['objs']):
         if len(OBJETOS.get(o, [])) > 1:
@@ -98,17 +230,31 @@ def source_target(self, *a, **k):
 def escreve(caminho, texto, *a, **k):
     # O mapa que o motor cria para o Swift enxergar um pacote em Objective-C: passa antes pela nossa ponte.
     caminho = str(caminho)
-    m = re.search(r'umbrella header "([^"]+)"', str(texto)) if PECAS and caminho.endswith('/module/module.modulemap') else None
-    if m and re.search(r'^\s*(#import|@class|@import)', Path(m.group(1)).read_text(errors='replace'), re.M):
+    m = re.search(r'umbrella (header )?"([^"]+)"', str(texto)) if PECAS and caminho.endswith('/module/module.modulemap') else None
+    cab = [] if not m else [m.group(2)] if m.group(1) else sorted(os.path.join(d, f) for d, _, fs in os.walk(m.group(2)) for f in fs if f.endswith('.h'))
+    if any(re.search(r'^\s*(#import|@class|@import)', Path(c).read_text(errors='replace'), re.M) for c in cab):
         ponte = caminho.replace('module.modulemap', 'NoMac-ponte.h')
-        grava(ponte, f'#import "{PECAS}/NoMacBridge.h"\n#import "{m.group(1)}"\n')
-        texto = texto.replace(m.group(0), f'header "{ponte}"')
+        grava(ponte, f'#import "{PECAS}/NoMacBridge.h"\n' + ''.join(f'#import "{c}"\n' for c in cab))
+        # Cada arquivo continua sendo deste módulo: sem isso, um pacote que o inclui ficaria com uma segunda versão das mesmas classes.
+        todos = {}
+        for d, _, fs in os.walk(os.path.dirname(cab[0]) if m.group(1) else m.group(2)):
+            for f in fs:
+                if f.endswith('.h'):
+                    todos.setdefault(f, os.path.join(d, f))
+        donos, fila = [], list(cab)
+        while fila:
+            c = fila.pop(0)
+            if c not in donos:
+                donos.append(c)
+                fila += [todos[n] for n in re.findall(r'^\s*#\s*(?:import|include)\s*[<"](?:[^">]*/)?([^"/>]+)[">]', Path(c).read_text(errors='replace'), re.M) if n in todos]
+        texto = texto.replace(m.group(0), '\n  '.join(f'header "{x}"' for x in [ponte, *donos]))
     return grava(caminho, texto, *a, **k)
 
 
 grava, b.write_if_changed = b.write_if_changed, escreve
 dona = next(c for c in vars(b).values() if isinstance(c, type) and 'source_target' in vars(c))
 origem, dona.source_target = dona.source_target, source_target
+pronto, dona.binary_target = dona.binary_target, binario
 
 
 def macro_target(self, pkg_dir, m, t):
@@ -172,11 +318,15 @@ def run_compiler(cmd, *a, **k):
         # O SwiftPM passa o nome do pacote (para o "package" do Swift).
         cmd += ['-package-name', name.replace('-', '_').replace('.', '_')]
         cmd.append('-suppress-warnings')        # avisos de dentro de uma biblioteca não são do app
+        if modulo in PEDIDOS and ONDE and '-emit-objc-header-path' not in cmd:      # alguém em Objective-C usa este módulo em Swift
+            (Path(ONDE[0]) / modulo).mkdir(exist_ok=True)
+            (Path(ONDE[0]) / modulo / f'{modulo}-Swift.h').write_text(f'#import "../{modulo}-Swift.h"\n')
+            cmd += ['-emit-objc-header', '-emit-objc-header-path', f'{ONDE[0]}/{modulo}-Swift.h']
         if modulo in LINGUA:
             cmd[cmd.index('-swift-version') + 1] = LINGUA[modulo]
     fontes = [c for c in cmd if c.endswith('.swift') and os.path.isabs(c)]
     if PECAS and fontes:
-        cmd += extras.sinais(PECAS, fontes)
+        cmd += extras.sinais(PECAS, fontes) + [x for t in BINARIOS for x in ('-vfsoverlay', t, '-Xcc', '-ivfsoverlay', '-Xcc', t)]
     copia = extras.Copia(Path(cmd[cmd.index('-o') + 1]).resolve().parent / f'nomac-{modulo}-{PECAS.name if PECAS else 0}')
     copia.antes(fontes)
     for vez in range(9):
@@ -202,8 +352,28 @@ def copy_resource(path, bundle):
     return resource(path, bundle)
 
 
+def nomes(m, path):
+    """Um alvo como GoogleUtilities-NSData vira o módulo GoogleUtilities_NSData, como no SwiftPM."""
+    novo = {t['name']: re.sub(r'\W', '_', t['name']) for t in m.get('targets', []) if re.search(r'\W', t['name']) and t.get('type') in ('regular', 'executable', 'system')}
+    if not novo:
+        return
+    for t in m['targets']:
+        if t['name'] in novo:
+            t['path'] = t.get('path') or next((f'{d}/{t["name"]}' for d in ('Sources', 'Source', 'src', 'srcs') if os.path.isdir(os.path.join(path, d, t['name']))), f'Sources/{t["name"]}')
+            t['name'] = novo[t['name']]
+        for d in t.get('dependencies', []):
+            for tipo in ('byName', 'target'):
+                if tipo in d and d[tipo][0] in novo:
+                    d[tipo][0] = novo[d[tipo][0]]
+    for p in m.get('products', []):
+        p['targets'] = [novo.get(x, x) for x in p['targets']]
+
+
 def dump_package(path, *a, **k):
     m = dump(path, *a, **k)
+    if m:
+        nomes(m, path)
+        importa(str(path))
     for t in (m or {}).get('targets', []):
         # Dependência só para outros sistemas (Linux, por exemplo) não entra no app.
         t['dependencies'] = [d for d in t.get('dependencies', []) if not any(isinstance(c, dict) and c.get('platformNames') and 'ios' not in c['platformNames'] for v in d.values() if isinstance(v, list) for c in v)]
@@ -212,6 +382,9 @@ def dump_package(path, *a, **k):
             found = next((f'{d}/{t["name"]}' for d in ('Source', 'src', 'srcs') if os.path.isdir(os.path.join(path, d, t['name']))), None)
             if found:
                 t['path'] = found
+        # Um alvo na raiz do pacote (path: "."): o motor não reconhecia a lista de arquivos dele.
+        if t.get('path') and (t['path'] == '.' or t['path'].startswith('./')):
+            t['path'] = os.path.normpath(os.path.join(os.path.abspath(path), t['path']))
         # A versão da linguagem pode vir em cada alvo (swiftSettings).
         for s in t.get('settings', []):
             v = (s.get('kind') or {}).get('swiftLanguageMode')
@@ -226,7 +399,9 @@ b.run_compiler, b.copy_resource, b.dump_package = run_compiler, copy_resource, d
 def ligadas(args):
     """As opções com as peças do NoMac somadas às do projeto."""
     if PECAS:
-        liga = f'{PECAS}/NoMacObjC.o -framework UIKit -L{PECAS} ' + ' '.join(f'-l{m}' for m in extras.MODULOS)
+        liga = f'{PECAS}/NoMacObjC.o {PECAS}/NoMacTroca.o -framework UIKit -framework UserNotifications -L{PECAS} ' + ' '.join(f'-l{m}' for m in (*extras.MODULOS, 'NoMacSistema'))
+        # Variáveis por linha de execução não podem ser vistas de fora do app no motor. São de uso interno destas bibliotecas.
+        liga += ''.join(f' -Wl,-unexported_symbol,{s}*' for s in ('__ZN9grpc_core', '__ZN4absl'))
         i = next((i for i, x in enumerate(args) if x.startswith('OTHER_LDFLAGS=')), None)
         if i is None:
             args.append(f'OTHER_LDFLAGS=$(inherited) {liga}')

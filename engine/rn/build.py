@@ -190,7 +190,7 @@ else:
     print('Aviso: versão do motor diferente; compilando um arquivo por vez.', flush=True)
 sys.argv[0] = ARQ
 if PECAS:      # os consertos do motor na hora de rodar (camadas, janelas, filas): os mesmos dos apps em Swift
-    sys.argv.append(f'OTHER_LDFLAGS=$(inherited) {PECAS}/NoMacObjC.o -framework UIKit -L{PECAS} ' + ' '.join(f'-l{m}' for m in kit.MODULOS))
+    sys.argv.append(f'OTHER_LDFLAGS=$(inherited) {PECAS}/NoMacObjC.o {PECAS}/NoMacTroca.o -framework UIKit -framework UserNotifications -L{PECAS} ' + ' '.join(f'-l{m}' for m in (*kit.MODULOS, 'NoMacSistema')))
 sys.path.insert(0, BIN)
 exec(compile(fonte, ARQ, 'exec'), g)
 _original, g['run_compiler'] = g['run_compiler'], _swift

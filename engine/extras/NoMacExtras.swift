@@ -17,6 +17,8 @@ public var noErr: OSStatus { 0 }
 // MARK: Filas
 
 extension DispatchQueue {
+    /// A mesma fila, como o objeto que o Objective-C guarda.
+    public var _nomacObjeto: NSObject { Unmanaged<NSObject>.fromOpaque(UnsafeRawPointer(_nomacFila!)).takeUnretainedValue() }
     /// A fila em C por trás desta.
     public var _nomacFila: OpaquePointer? {
         var m: Mirror? = Mirror(reflecting: self)
@@ -284,4 +286,33 @@ extension NSObjectProtocol where Self: NSObject {
         RunLoop.main.add(relogio, forMode: .common)
         return vale
     }
+}
+
+// MARK: Foundation que o Firebase usa
+
+extension DateFormatter: @retroactive DateFormatterLike, @retroactive @unchecked Sendable {}
+extension JSONEncoder: @retroactive @unchecked Sendable {}
+extension JSONDecoder: @retroactive @unchecked Sendable {}
+extension NSDictionary: @retroactive Sequence {
+    public func makeIterator() -> AnyIterator<(key: Any, value: Any)> {
+        let chaves = allKeys; var i = 0
+        return AnyIterator { while i < chaves.count { let k = chaves[i]; i += 1; if let v = self.object(forKey: k) { return (key: k, value: v) } }; return nil }
+    }
+}
+extension NSMutableDictionary {
+    @_disfavoredOverload @nonobjc public subscript(chave: String) -> Any? {
+        get { object(forKey: chave as NSString) }
+        set { if let newValue { setObject(newValue, forKey: chave as NSString) } else { removeObject(forKey: chave as NSString) } }
+    }
+}
+extension UserDefaults {
+    private func dominio(_ nome: String) -> UserDefaults? { nome == Bundle.main.bundleIdentifier ? .standard : UserDefaults(suiteName: nome) }
+    @nonobjc public func persistentDomain(forName nome: String) -> [String: Any]? { dominio(nome)?.dictionaryRepresentation() }
+    @nonobjc public func setPersistentDomain(_ valores: [String: Any], forName nome: String) {
+        guard let d = dominio(nome) else { return }
+        for k in d.dictionaryRepresentation().keys where valores[k] == nil { d.removeObject(forKey: k) }
+        for (k, v) in valores { d.set(v, forKey: k) }
+    }
+    @nonobjc public func removePersistentDomain(forName nome: String) { setPersistentDomain([:], forName: nome) }
+    @nonobjc public func data(forKey nome: String) -> Data? { object(forKey: nome) as? Data }
 }

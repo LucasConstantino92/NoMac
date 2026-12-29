@@ -2,11 +2,153 @@
 #import "NoMacObjC.h"
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
+#import <pthread.h>
 
 @implementation NSDictionary (NoMacExtras)
 - (NSArray *)keysSortedByValueWithOptions:(NSSortOptions)opts usingComparator:(NSComparator)cmptr {
   return [self.allKeys sortedArrayWithOptions:opts usingComparator:^NSComparisonResult(id a, id b) { return cmptr(self[a], self[b]); }];
 }
+@end
+
+// Copiar um dicionário que não existe dá um vazio no iPhone; no motor derrubava o app.
+static void *(*dicionarioDe)(void *, SEL, void *);
+static void *dicionario(void *eu, SEL s, void *outro) { return dicionarioDe(eu, s, outro ?: (__bridge void *)@{}); }
+// A lista de chamadas da thread. A do motor cai em função async do Swift, que guarda a pilha marcada num bit alto.
+static NSArray *chamadas(Class eu, SEL s) {
+  NSMutableArray *r = [NSMutableArray array];
+  uintptr_t fim = (uintptr_t)pthread_get_stackaddr_np(pthread_self()), q = (uintptr_t)__builtin_frame_address(0), antes = 0;
+  while (q > antes && !(q & 7) && q + 16 <= fim && r.count < 256) {
+    uintptr_t *p = (uintptr_t *)q;
+    if (!p[1]) break;
+    [r addObject:@(p[1])];
+    antes = q; q = p[0] & ~(1UL << 60);
+  }
+  return r;
+}
+// O motor confere o certificado do servidor por conta própria e não o entrega ao app. Sem ele, as bibliotecas pedem a conferência normal.
+static void *semCertificado(id eu, SEL s) { return NULL; }
+// UTF-32 com a ordem dos bytes escolhida, que o motor não conhece (o Google Analytics conta letras assim).
+#define ALTO(c) (((c) & 0xFC00) == 0xD800)
+#define BAIXO(c) (((c) & 0xFC00) == 0xDC00)
+static BOOL utf32(NSStringEncoding e) { return e == 0x9c000100 || e == 0x98000100; }
+static NSUInteger (*tamanhoDe)(id, SEL, NSStringEncoding);
+static NSUInteger tamanho(NSString *t, SEL s, NSStringEncoding e) {
+  if (!utf32(e)) return tamanhoDe(t, s, e);
+  NSUInteger n = 0, l = t.length;
+  for (NSUInteger i = 0; i < l; i++, n += 4)
+    if (ALTO([t characterAtIndex:i]) && i + 1 < l && BAIXO([t characterAtIndex:i + 1])) i++;
+  return n;
+}
+static BOOL (*bytesDe)(id, SEL, void *, NSUInteger, NSUInteger *, NSStringEncoding, NSStringEncodingConversionOptions, NSRange, NSRangePointer);
+static BOOL bytes(NSString *t, SEL s, void *b, NSUInteger max, NSUInteger *usado, NSStringEncoding e, NSStringEncodingConversionOptions o, NSRange r, NSRangePointer resto) {
+  if (!utf32(e)) return bytesDe(t, s, b, max, usado, e, o, r, resto);
+  NSUInteger i = r.location, fim = NSMaxRange(r), n = 0;
+  while (i < fim && n + 4 <= max) {
+    uint32_t c = [t characterAtIndex:i++];
+    if (ALTO(c) && i < fim && BAIXO([t characterAtIndex:i])) c = ((c - 0xD800) << 10) + ([t characterAtIndex:i++] - 0xDC00) + 0x10000;
+    if (e == 0x98000100) c = __builtin_bswap32(c);
+    if (b) memcpy((char *)b + n, &c, 4);
+    n += 4;
+  }
+  if (usado) *usado = n;
+  if (resto) *resto = NSMakeRange(i, fim - i);
+  return n > 0;
+}
+id nomac_le_json(id dados, unsigned long opcoes, id *erro) { NSError *e; id r = [NSJSONSerialization JSONObjectWithData:dados options:opcoes error:&e]; *erro = e; return r; }
+@interface NoMacAcertos : NSObject
+@end
+@implementation NoMacAcertos
++ (void)load {
+  Method m = class_getInstanceMethod(NSDictionary.class, @selector(initWithDictionary:));
+  class_addMethod(NSClassFromString(@"NSURLProtectionSpace"), @selector(serverTrust), (IMP)semCertificado, "^{__SecTrust=}@:");
+  Method t = class_getInstanceMethod(NSString.class, @selector(lengthOfBytesUsingEncoding:));
+  if (t) tamanhoDe = (void *)method_setImplementation(t, (IMP)tamanho);
+  Method b = class_getInstanceMethod(NSString.class, @selector(getBytes:maxLength:usedLength:encoding:options:range:remainingRange:));
+  if (b) bytesDe = (void *)method_setImplementation(b, (IMP)bytes);
+  Method p = class_getClassMethod(NSThread.class, @selector(callStackReturnAddresses));
+  if (p) method_setImplementation(p, (IMP)chamadas);
+  if (m) dicionarioDe = (void *)method_setImplementation(m, (IMP)dicionario);
+}
+@end
+@implementation NSDictionary (NoMacEscreve)
+- (instancetype)initWithContentsOfFile:(NSString *)caminho { NSDictionary *d = [NSDictionary dictionaryWithContentsOfFile:caminho]; return d ? [self initWithDictionary:d] : nil; }
+- (instancetype)initWithContentsOfURL:(NSURL *)url { NSDictionary *d = [NSDictionary dictionaryWithContentsOfURL:url]; return d ? [self initWithDictionary:d] : nil; }
+- (BOOL)writeToURL:(NSURL *)url atomically:(BOOL)junto { return url.isFileURL && [self writeToFile:url.path atomically:junto]; }
+@end
+// Só existe um NSNull no iPhone, mesmo pedindo outro, e há quem compare pelo endereço (o Flutter).
+static NSNull *nulo;
+@implementation NSNull (NoMacUnico)
++ (void)load { nulo = [NSNull null]; }
+- (instancetype)init { return nulo ?: self; }
+@end
+@interface NSCharacterSet (NoMacDentro)
+@property (copy) id test;      // como o motor guarda o conjunto: um bloco que responde se a letra é dele
+@end
+@implementation NSCharacterSet (NoMacExtras)
+// Os acentos e sinais que se juntam à letra anterior.
++ (NSCharacterSet *)nonBaseCharacterSet {
+  static NSCharacterSet *c; static dispatch_once_t uma;
+  dispatch_once(&uma, ^{
+    static const unsigned f[][2] = {{0x300, 0x36F}, {0x483, 0x489}, {0x591, 0x5BD}, {0x610, 0x61A}, {0x64B, 0x65F}, {0x6D6, 0x6DC}, {0x900, 0x903}, {0x93A, 0x94F}, {0xE31, 0xE31}, {0xE34, 0xE3A}, {0xE47, 0xE4E}, {0x1AB0, 0x1AFF}, {0x1DC0, 0x1DFF}, {0x20D0, 0x20FF}, {0x302A, 0x302F}, {0x3099, 0x309A}, {0xFE00, 0xFE0F}, {0xFE20, 0xFE2F}};
+    NSMutableCharacterSet *m = [NSMutableCharacterSet new];
+    for (size_t i = 0; i < sizeof f / sizeof *f; i++) [m addCharactersInRange:NSMakeRange(f[i][0], f[i][1] - f[i][0] + 1)];
+    c = [m copy];
+  });
+  return c;
+}
+@end
+@implementation NSMutableCharacterSet (NoMacExtras)
+- (void)formIntersectionWithCharacterSet:(NSCharacterSet *)outro { [self invert]; [self formUnionWithCharacterSet:outro.invertedSet]; [self invert]; }
+- (void)addCharactersInRange:(NSRange)f { [self formUnionWithCharacterSet:[NSCharacterSet characterSetWithRange:f]]; }
+- (void)removeCharactersInRange:(NSRange)f { [self formIntersectionWithCharacterSet:[NSCharacterSet characterSetWithRange:f].invertedSet]; }
+- (void)invert { self.test = self.invertedSet.test; }
+@end
+@implementation NSMutableArray (NoMacExtras)
+- (void)sortUsingFunction:(NSInteger (*)(id, id, void *))f context:(void *)c { [self sortUsingComparator:^NSComparisonResult(id a, id b) { return (NSComparisonResult)f(a, b, c); }]; }
+@end
+@implementation NSAssertionHandler
++ (NSAssertionHandler *)currentHandler { static NSAssertionHandler *h; static dispatch_once_t uma; dispatch_once(&uma, ^{ h = [self new]; }); return h; }
+static void falhou(NSString *onde, NSString *arquivo, NSInteger linha, NSString *texto, va_list a) {
+  NSString *t = texto ? [[NSString alloc] initWithFormat:texto arguments:a] : @"";
+  NSLog(@"*** Assertion failure in %@, %@:%ld", onde, arquivo, (long)linha);
+  @throw [NSException exceptionWithName:NSInternalInconsistencyException reason:t userInfo:nil];
+}
+- (void)handleFailureInMethod:(SEL)m object:(id)q file:(NSString *)f lineNumber:(NSInteger)l description:(NSString *)t, ... { va_list a; va_start(a, t); falhou([NSString stringWithFormat:@"-[%@ %@]", [q class], NSStringFromSelector(m)], f, l, t, a); }
+- (void)handleFailureInFunction:(NSString *)n file:(NSString *)f lineNumber:(NSInteger)l description:(NSString *)t, ... { va_list a; va_start(a, t); falhou(n, f, l, t, a); }
+@end
+@implementation NSDate (NoMacExtras)
++ (NSTimeInterval)timeIntervalSinceReferenceDate { return NSDate.date.timeIntervalSinceReferenceDate; }
+@end
+@implementation NSBundle (NoMacExtras)
+- (NSArray *)pathsForResourcesOfType:(NSString *)tipo inDirectory:(NSString *)pasta {
+  NSString *base = self.resourcePath ?: self.bundlePath;
+  if (pasta.length) base = [base stringByAppendingPathComponent:pasta];
+  NSMutableArray *r = [NSMutableArray array];
+  for (NSString *n in [NSFileManager.defaultManager contentsOfDirectoryAtPath:base error:NULL])
+    if (!tipo.length || [n.pathExtension isEqualToString:tipo]) [r addObject:[base stringByAppendingPathComponent:n]];
+  return r;
+}
++ (NSArray *)preferredLocalizationsFromArray:(NSArray *)tem forPreferences:(NSArray *)quer {
+  for (NSString *q in quer ?: NSLocale.preferredLanguages) {
+    for (NSString *p = q; p.length; p = [p rangeOfString:@"-" options:NSBackwardsSearch].location == NSNotFound ? nil : [p substringToIndex:[p rangeOfString:@"-" options:NSBackwardsSearch].location])
+      for (NSString *t in tem) if ([t caseInsensitiveCompare:p] == NSOrderedSame) return @[ t ];
+  }
+  return tem.count ? @[ tem[0] ] : @[];
+}
+@end
+@implementation UNCalendarNotificationTrigger (NoMacExtras)
++ (instancetype)triggerWithDateMatchingComponents:(NSDateComponents *)d repeats:(BOOL)repete {
+  NSMutableDictionary *v = [NSMutableDictionary dictionary];
+  for (NSString *k in @[ @"year", @"month", @"day", @"hour", @"minute", @"second", @"weekday" ]) {
+    NSInteger n = [[d valueForKey:k] integerValue];
+    if (n != NSDateComponentUndefined) v[k] = @(n);
+  }
+  return [[self alloc] initWithComponentValues:v repeats:repete];
+}
+@end
+@implementation NSObject (NoMacTLS)
+- (tls_protocol_version_t)TLSMinimumSupportedProtocolVersion { return tls_protocol_version_TLSv12; }
+- (void)setTLSMinimumSupportedProtocolVersion:(tls_protocol_version_t)v {}
 @end
 
 // O simulador desenha sem HDR.

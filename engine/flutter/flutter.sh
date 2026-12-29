@@ -16,7 +16,7 @@ O=$(cd "$O" && pwd); W=$NF/projetos/$(basename "$O" | tr -c 'A-Za-z0-9\n' - )-$(
 FORA=(--exclude=/.git --exclude=/.nomac --exclude=/.dart_tool --exclude=/.flutter-plugins --exclude=/.flutter-plugins-dependencies --exclude=/build --exclude=/saida --exclude=/android --exclude=/web --exclude=/windows --exclude=/macos --exclude=/linux
   --exclude=/ios/Pods --exclude=/ios/.symlinks --exclude=/ios/build --exclude=/ios/Flutter/ephemeral --exclude='*.p8' --exclude='*.p12' --exclude='*.key' --exclude='*.jks' --exclude='*.keystore' --exclude=key.properties --exclude='*.pem' --exclude='*.mobileprovision')
 copia() { rsync -a --delete "${FORA[@]}" "$@" "$O/" "$W/"; }
-soma() { (cd "$O" && for f in pubspec.yaml pubspec.lock ios; do [ -e "$f" ] && find "$f" -type f -not -path 'ios/Pods/*' -not -path 'ios/build/*' -not -path 'ios/.symlinks/*' -not -path 'ios/Flutter/ephemeral/*' -print0 | sort -z | xargs -0 -r sha256sum; done; cat "$PRONTO/.marca" "$AQUI"/{flutter.sh,prepare.py,maps.py,maps/google_maps.dart,maps/GoogleMapsPlugin.m}) | sha256sum | cut -c1-24; }
+soma() { (cd "$O" && for f in pubspec.yaml pubspec.lock ios; do [ -e "$f" ] && find "$f" -type f -not -path 'ios/Pods/*' -not -path 'ios/build/*' -not -path 'ios/.symlinks/*' -not -path 'ios/Flutter/ephemeral/*' -print0 | sort -z | xargs -0 -r sha256sum; done; cat "$PRONTO/.marca" "$AQUI"/{flutter.sh,prepare.py,maps.py,maps/google_maps.dart,maps/GoogleMapsPlugin.m} "$AQUI"/../compile_app.py; find "$AQUI/../extras" -type f -not -path "*__pycache__*" -print0 | sort -z | xargs -0 cat) | sha256sum | cut -c1-24; }
 mapa() { sed -uE "s/\x1b\[[0-9;]*[A-Za-z]//g; s#^(\.\./)*((lib|test|bin)/[^ :]+\.dart):([0-9]+):([0-9]+): Error: #$O/\2:\4:\5: error: #; s#$W/#$O/#g; s#^($O/[^:]+:[0-9]+:[0-9]+): Error: #\1: error: #"; }
 
 prepara_ambiente() {
@@ -94,9 +94,9 @@ rodar() {
     python3 -I "$AQUI/maps.py" "$W" > "$M/mapas.log" 2>&1 || { tail -3 "$M/mapas.log"; falha "Não foi possível preparar o mapa."; }
     echo "Compilando o app..."; (pacote) & local D=$!
     [ ! -f "$NF/apoio/lib/libxml2.so.2" ] || export LD_LIBRARY_PATH=$NF/apoio/lib
-    for _ in 1 2 3 4 5 6 7 8; do
+    for _ in $(seq 30); do
       python3 -I "$AQUI/prepare.py" "$W" "$NF" "${fora[@]}" > "$M/prepara.log" 2>&1 || { tail -5 "$M/prepara.log"; kill $D 2>/dev/null; falha "Não foi possível preparar a parte iOS."; }
-      rm -rf "${W:?}/saida"; (cd ios && isim build -project Runner.xcodeproj -scheme Runner -configuration Debug -o ../saida) > "$M/build.log" 2>&1 && break
+      rm -rf "${W:?}/saida"; (cd ios && python3 "$AQUI/../compile_app.py" -project Runner.xcodeproj -scheme Runner -configuration Debug -o ../saida) > "$M/build.log" 2>&1 && break
       f=$(grep -E 'error:|isim build: ' "$M/build.log" | grep -oE 'Packages/\.packages/[A-Za-z0-9_]+' | sed 's#.*/##' | grep -v FlutterFramework | tail -1)      # um plugin que não compila não derruba o app
       [ -n "$f" ] && [[ " ${fora[*]} " != *" $f "* ]] || break
       cp "$M/build.log" "$M/plugin-$f.log"; fora+=("$f")
