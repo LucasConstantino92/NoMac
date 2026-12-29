@@ -6,9 +6,9 @@
 
 **Create, build and test iPhone apps on Windows, without a Mac.**
 
-[![Download for Windows](https://img.shields.io/badge/Download-Windows_11-0078D4?style=for-the-badge)](https://github.com/lucaslessapacheco/NoMac/releases/latest/download/NoMac-0.16.1-setup.exe)
+[![Download for Windows](https://img.shields.io/badge/Download-Windows_11-0078D4?style=for-the-badge)](https://github.com/lucaslessapacheco/NoMac/releases/latest/download/NoMac-0.16.2-setup.exe)
 [![Downloads](https://img.shields.io/github/downloads/lucaslessapacheco/NoMac/total?style=for-the-badge&label=Downloads&color=8957e5)](https://github.com/lucaslessapacheco/NoMac/releases)
-[![Version 0.16.1](https://img.shields.io/badge/Version-0.16.1-2ea44f?style=for-the-badge)](#download)
+[![Version 0.16.2](https://img.shields.io/badge/Version-0.16.2-2ea44f?style=for-the-badge)](#download)
 [![License GPL 3.0](https://img.shields.io/badge/License-GPL_3.0-blue?style=for-the-badge)](LICENSE)
 [![Sponsor](https://img.shields.io/badge/Sponsor-%E2%9D%A4-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/lucaslessapacheco)
 
@@ -58,7 +58,7 @@ NoMac opens **Xcode (Swift)**, **Flutter**, **Expo** and **React Native** projec
 
 ## Download
 
-**[NoMac 0.16.1 for Windows](https://github.com/lucaslessapacheco/NoMac/releases/latest/download/NoMac-0.16.1-setup.exe)** (117 MB)
+**[NoMac 0.16.2 for Windows](https://github.com/lucaslessapacheco/NoMac/releases/latest/download/NoMac-0.16.2-setup.exe)** (117 MB)
 
 It is not code-signed yet, so Windows may show a warning. The app downloads everything else.
 
@@ -168,7 +168,7 @@ Flutter, Expo and React Native projects are built in a **copy** inside Linux. Th
 ## Status
 
 - Working: Swift apps, new Expo apps and new React Native 0.88 apps, with touch, typing and live editing (live editing is verified on Expo; on plain React Native it sometimes disconnects).
-- Flutter: Flutter 3.50 apps run with touch, typing, plugins and hot reload. A plugin that needs a library the engine does not have is left out, with a warning; the rest of the app still opens. Maps: `flutter_map` works, also following the simulated location with `geolocator`. `google_maps_flutter` opens with no key and no code changes, but NoMac draws the map with OpenStreetMap instead of Google's SDK: routes, markers, areas, camera and location work; satellite and terrain images, custom styles, traffic, tilt, marker clusters, heat maps and ground overlays do not.
+- Flutter: Flutter 3.50 apps run with touch, typing, plugins and hot reload. A plugin that needs a library the engine does not have is left out, with a warning; the rest of the app still opens. Firebase works (Core, Auth, Firestore, Storage, Analytics, Crashlytics and Messaging), tested with a made-up project and a local sign-in server, not yet with a real one. `google_sign_in` still makes the build fail. Maps: `flutter_map` works, also following the simulated location with `geolocator`. `google_maps_flutter` opens with no key and no code changes, but NoMac draws the map with OpenStreetMap instead of Google's SDK: routes, markers, areas, camera and location work; satellite and terrain images, custom styles, traffic, tilt, marker clusters, heat maps and ground overlays do not.
 - Assistant: Claude and Codex answer inside NoMac and change the files of the open project, with Undo. It uses the official programs (`claude` and `codex`) and the account you already have with them. The official program does the sign-in and keeps the credentials: NoMac never sees your password. It is the same account VS Code and the terminal use, so signing out in NoMac signs out there too.
 - The App Store check does not build the app. The layout part sees one screen at a time, on the simulated iPhone that is on, and does not detect shortened text ("..."). Apple's review can still find other things. Apple only accepts builds made with Xcode on a Mac, so the final build is made by a cloud service: EAS for Expo, Codemagic for Swift, Flutter and React Native, or GitHub Actions for all of them. NoMac prepares the file and shows the steps. It needs a paid Apple developer account and an account with the service, and your app's code goes to that service. The files were checked against each service's documentation; a full upload has not been done from NoMac yet.
 - Swift packages: 23 tested and working, among them Alamofire, Kingfisher, SDWebImage, Lottie, SnapKit, RxSwift, Nuke, KeychainAccess, MarkdownUI, PopupView, SwiftyJSON and swift-collections. Not working yet: ComposableArchitecture.
