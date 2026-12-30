@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const [tool, ...args] = process.argv.slice(2), here = path.dirname(fileURLToPath(import.meta.url));
-const DATA = path.join(process.env.APPDATA ?? os.homedir(), 'nomac'), BRIDGE = path.join(DATA, 'ponte.json');
+const LINUX = process.platform === 'linux', DATA = path.join(LINUX ? process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config') : process.env.APPDATA ?? os.homedir(), 'nomac'), BRIDGE = path.join(DATA, 'ponte.json');
 const say = (text) => process.stdout.write(`${text}\n`), wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
 const fail = (text, code = 1) => { process.stderr.write(`${text}\n`); process.exit(code); };
 const json = (file) => { try { return JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, '')); } catch { return null; } };
@@ -19,13 +19,16 @@ async function call(bridge, name, body) {
   return data;
 }
 const alive = async () => { const b = json(BRIDGE); if (!b?.port) return null; try { await fetch(`http://127.0.0.1:${b.port}/`, { signal: AbortSignal.timeout(1500) }); return b; } catch { return null; } };
+function launch(...more) {
+  const exe = path.resolve(here, '..', '..', '..', LINUX ? 'nomac' : 'NoMac.exe'), [file, ...rest] = existsSync(exe) ? [exe] : json(path.join(DATA, 'onde.json'))?.launch ?? [];
+  if (!file || !existsSync(file)) fail('Não encontrei o NoMac neste computador.');
+  spawn(file, [...rest, ...more], { detached: true, stdio: 'ignore', env: { ...process.env, ELECTRON_RUN_AS_NODE: undefined } }).unref();
+}
 // Com o NoMac fechado, abre só o iPhone, sem a janela do editor.
 async function nomac() {
   const now = await alive();
   if (now) return now;
-  const exe = path.resolve(here, '..', '..', '..', 'NoMac.exe'), [file, ...rest] = existsSync(exe) ? [exe] : json(path.join(DATA, 'onde.json'))?.launch ?? [];
-  if (!file || !existsSync(file)) fail('Não encontrei o NoMac neste computador.');
-  spawn(file, [...rest, '--iphone'], { detached: true, stdio: 'ignore', env: { ...process.env, ELECTRON_RUN_AS_NODE: undefined } }).unref();
+  launch('--iphone');
   for (let i = 0; i < 100; i += 1) { await wait(200); const b = await alive(); if (b) return b; }
   return fail('O NoMac demorou para abrir.');
 }
@@ -130,7 +133,9 @@ const HELP = 'nomac run [pasta] [--port 8081]   abre no iPhone o app desta pasta
 const devices = async () => { const { phones } = await call(await nomac(), 'terminal/phones'); phones.forEach((p) => say(`${p.on ? '*' : ' '} ${p.name}`)); };
 
 if (tool === 'nomac') {
-  if (args[0] === 'run') await run(args.slice(1)); else if (args[0] === 'devices') await devices(); else if (args[0] === 'stop') { const b = await alive(); if (b) await call(b, 'terminal/off', {}); }
+  // no Linux o programa e o comando têm o mesmo nome: sozinho, abre o programa
+  if (LINUX && !args[0]) launch();
+  else if (args[0] === 'run') await run(args.slice(1)); else if (args[0] === 'devices') await devices(); else if (args[0] === 'stop') { const b = await alive(); if (b) await call(b, 'terminal/off', {}); }
   else if (!args[0] || /^(-h|--help|help)$/.test(args[0])) say(HELP); else fail(`Comando desconhecido: ${args[0]}\n\n${HELP}`);
 }
 // Só responde quando a pessoa não tem o Flutter no Windows: esta pasta é a última do Path.

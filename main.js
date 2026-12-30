@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { app, BrowserWindow, dialog, Menu, nativeTheme, safeStorage, screen, shell as os } from 'electron';
 import { find } from './core/assist.js';
+import { LINUX } from './core/exec.js';
 import { createIsim } from './core/isim.js';
 import { ITUNES } from './core/itunes.js';
 import { Session } from './core/session.js';
@@ -14,7 +15,8 @@ import { BUTTON, hasButton } from './ui/iphone.js';
 import { complete, pick } from './ui/themes.js';
 
 let win = null, phone = null, origin, token, external = false, quitting = false;
-const here = path.dirname(fileURLToPath(import.meta.url));
+const here = path.dirname(fileURLToPath(import.meta.url)), ICON = path.join(here, LINUX ? 'icon.png' : 'icon.ico');
+if (LINUX) app.setPath('userData', path.join(app.getPath('appData'), 'nomac'));      // o comando nomac procura aqui
 if (!app.requestSingleInstanceLock()) app.exit();
 app.setAppUserModelId('br.nomac.app');
 app.on('second-instance', (_, argv) => { if (argv.includes('--iphone')) return arrange({ external: true, focus: true }); if (!win) return openMain(); if (win.isMinimized()) win.restore(); win.focus(); });
@@ -29,7 +31,7 @@ const shell = {
   vault: {
     file: () => path.join(app.getPath('userData'), 'conta-apple.bin'),
     async read() { const b = await readFile(this.file()).catch(() => null); if (!b) return null; try { return JSON.parse(safeStorage.decryptString(b)); } catch { throw new Error('O Windows não conseguiu abrir a chave guardada. Ligue a conta da Apple de novo.'); } },
-    async write(v) { if (!v) return rm(this.file(), { force: true }); if (!safeStorage.isEncryptionAvailable()) throw new Error('O Windows não está cifrando dados nesta conta, então o NoMac não guarda a chave.'); await writeFile(this.file(), safeStorage.encryptString(JSON.stringify(v))); },
+    async write(v) { if (!v) return rm(this.file(), { force: true }); if (!safeStorage.isEncryptionAvailable() || (LINUX && safeStorage.getSelectedStorageBackend() === 'basic_text')) throw new Error('O Windows não está cifrando dados nesta conta, então o NoMac não guarda a chave.'); await writeFile(this.file(), safeStorage.encryptString(JSON.stringify(v))); },
   },
   ipa: async () => (await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'iPhone (.ipa)', extensions: ['ipa'] }] })).filePaths[0] ?? null,
   reveal: (dir) => os.openPath(dir),
@@ -38,11 +40,13 @@ const shell = {
   // Instalar, ou entrar pelo terminal: numa janela visível, com o programa oficial de cada um. O winget confere a assinatura do que baixa.
   login: async (who) => {
     const file = await find(who), [id, pkg] = { claude: ['Anthropic.ClaudeCode', '@anthropic-ai/claude-code'], codex: ['OpenAI.Codex', '@openai/codex'] }[who];
+    if (LINUX) return showTerminal(file ? `'${file.replaceAll("'", `'\\''`)}' ${who === 'claude' ? 'auth login' : 'login'}` : who === 'claude' ? 'curl -fsSL https://claude.ai/install.sh | bash' : `npm install -g ${pkg}`, app.getPath('home'));
     const line = file ? `& '${file.replaceAll("'", "''")}' ${who === 'claude' ? 'auth login' : 'login'}` : `if (Get-Command winget -ErrorAction SilentlyContinue) { winget install --id ${id} -e --source winget } else { npm install -g ${pkg} }`;
     showTerminal(line, app.getPath('home'));
   },
   // O iTunes traz o que fala com o iPhone no cabo: baixado do site dela pelo winget, numa janela à vista. O Windows pede a permissão.
   support: () => {
+    if (LINUX) return showTerminal('sudo apt-get install -y usbmuxd', app.getPath('home'));
     const line = `if (Get-Command winget -ErrorAction SilentlyContinue) { winget ${ITUNES.join(' ')} } else { Start-Process 'https://www.apple.com/itunes/download/win64' }`;
     showTerminal(line, app.getPath('home'));
   },
@@ -50,10 +54,11 @@ const shell = {
   // O programa oficial da Expo, num terminal à vista: é nele que a pessoa entra nas contas dela. Sem Git, ele envia a pasta como está.
   cloud: (dir, { git }) => {
     const words = { pt: 'Falta o Node.js. Instale em https://nodejs.org e tente de novo.', en: 'Node.js is missing. Install it from https://nodejs.org and try again.', es: 'Falta Node.js. Instálalo desde https://nodejs.org e inténtalo de nuevo.' };
+    if (LINUX) return showTerminal(`if command -v npx >/dev/null; then ${git ? '' : 'EAS_NO_VCS=1 '}npx --yes eas-cli@latest build --platform ios --profile production --auto-submit; else echo '${words[session.lang] ?? words.en}'; fi`, dir);
     const line = `if (Get-Command npx -ErrorAction SilentlyContinue) { ${git ? '' : "$env:EAS_NO_VCS='1'; "}npx --yes eas-cli@latest build --platform ios --profile production --auto-submit } else { Write-Host '${words[session.lang] ?? words.en}' }`;
     showTerminal(line, dir);
   },
-  home: path.join(process.env.LOCALAPPDATA ?? app.getPath('userData'), 'NoMac'),
+  home: LINUX ? path.join(app.getPath('userData'), 'dados') : path.join(process.env.LOCALAPPDATA ?? app.getPath('userData'), 'NoMac'),
   // Só a instalação do WSL precisa de administrador: o Windows mostra a pergunta dele. Devolve false se a pessoa recusar.
   elevate: (file, args) => new Promise((resolve) => {
     spawn('powershell.exe', ['-NoProfile', '-Command', `try { $p = Start-Process ${file} -ArgumentList '${args.join(' ')}' -Verb RunAs -Wait -PassThru -ErrorAction Stop; exit 0 } catch { exit 1 }`], { windowsHide: true, stdio: 'ignore' })
@@ -81,7 +86,7 @@ const guard = (w) => {
 };
 function openMain() {
   win = new BrowserWindow({
-    width: 1440, height: 900, minWidth: 980, minHeight: 620, show: false, icon: path.join(here, 'icon.ico'),
+    width: 1440, height: 900, minWidth: 980, minHeight: 620, show: false, icon: ICON,
     titleBarStyle: 'hidden', titleBarOverlay: overlay(), backgroundColor: look().fundo, webPreferences: secure,
   });
   win.once('ready-to-show', () => win?.show());
@@ -107,7 +112,7 @@ function fit() {
 function openPhone() {
   const a = area(), size = fit();
   phone = new BrowserWindow({
-    ...size, x: a.x + a.width - size.width - 40, y: a.y + Math.max(0, Math.round((a.height - size.height) / 2)), show: false, title: 'iPhone', icon: path.join(here, 'icon.ico'),
+    ...size, x: a.x + a.width - size.width - 40, y: a.y + Math.max(0, Math.round((a.height - size.height) / 2)), show: false, title: 'iPhone', icon: ICON,
     transparent: true, frame: false, hasShadow: false, resizable: false, maximizable: false, fullscreenable: false, thickFrame: false, backgroundColor: '#00000000', webPreferences: secure,
   });
   phone.setAlwaysOnTop(!!store.get('topo'));
@@ -122,7 +127,7 @@ let sizes = null;
 function openSizes() {
   if (sizes) { if (sizes.isMinimized()) sizes.restore(); sizes.focus(); return; }
   const a = area(), width = Math.min(1180, a.width - 40), height = Math.min(860, a.height - 40);
-  sizes = new BrowserWindow({ width, height, minWidth: 520, minHeight: 420, show: false, title: 'NoMac', icon: path.join(here, 'icon.ico'), backgroundColor: look().fundo, webPreferences: { ...secure, partition: 'tamanhos' } });      // partição própria: o Chromium só abre seis conexões por vez em cada uma
+  sizes = new BrowserWindow({ width, height, minWidth: 520, minHeight: 420, show: false, title: 'NoMac', icon: ICON, backgroundColor: look().fundo, webPreferences: { ...secure, partition: 'tamanhos' } });      // partição própria: o Chromium só abre seis conexões por vez em cada uma
   sizes.once('ready-to-show', () => sizes?.show());
   sizes.on('closed', () => { sizes = null; try { session.tamanhos.pick([]); } catch { /* já desligado */ } });
   guard(sizes);
@@ -174,7 +179,7 @@ app.whenReady().then(() => {
     if (!app.isPackaged) writeBridge(path.join(app.getPath('userData'), 'onde.json'), { launch: [process.execPath, here] });
     if (process.argv.includes('--iphone')) arrange(); else openMain();
     // instalado: os comandos do terminal já ficam prontos; dá para desligar na tela inicial
-    if (app.isPackaged && !process.execPath.includes('win-unpacked') && store.get('terminal') === null) shell.terminal(true).then(() => store.put('terminal', true), () => {});
+    if (app.isPackaged && !process.execPath.includes('-unpacked') && store.get('terminal') === null) shell.terminal(true).then(() => store.put('terminal', true), () => {});
     if (process.env.NOMAC_TESTE) import(`file://${process.env.NOMAC_TESTE}`).then((m) => m.default({ app, win, session, phone: () => phone }));
   });
 });

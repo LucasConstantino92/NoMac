@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { capture, start, startFramed } from './exec.js';
+import { capture, LINUX, start, startFramed } from './exec.js';
 
 // Motor isim (Apache-2.0): recria o iOS no Linux; no Windows roda dentro do WSL2.
 export const MOTOR_DIR = fileURLToPath(new URL('../engine', import.meta.url));
@@ -17,10 +17,10 @@ let distro = null;
 // --exec evita que o shell do WSL interprete os argumentos; eles chegam ao isim intactos.
 export function wslArgs(args, dir) {
   return [...(distro ? ['-d', distro] : []), ...(dir ? ['--cd', dir] : []), '--exec', 'bash', '-lc',
-    'PATH=$HOME/.local/bin:$PATH; exec $0 "$@"', ...args];
+    `PATH=${LINUX ? `'${MOTOR_DIR.replaceAll("'", `'\\''`)}/host':` : ''}$HOME/.local/bin:$PATH; exec $0 "$@"`, ...args];
 }
 
-export function createIsim(run = start, framed = startFramed) {
+export function createIsim(run = start, framed = startFramed, linux = LINUX) {
   // Peças que vão junto com o app Swift para ele poder ser depurado; sem elas o app compila do mesmo jeito.
   let parts;
   const kit = () => parts ??= capture(run, 'wsl.exe', wslArgs(['bash', 'debug/debug.sh', 'preparar'], MOTOR_DIR), { timeout: 60000 }).then((r) => {
@@ -35,7 +35,7 @@ export function createIsim(run = start, framed = startFramed) {
   const target = (p) => [p.container.endsWith('.xcworkspace') ? '-workspace' : '-project', p.container];
   return {
     async check() {
-      const wsl = await capture(run, 'wsl.exe', ['-l', '-q']);
+      const wsl = linux ? { code: 0, out: 'Linux' } : await capture(run, 'wsl.exe', ['-l', '-q']);
       const own = wsl.code === 0 && wsl.out.split('\n').some((l) => l.trim() === OWN);
       distro = own ? OWN : null;
       if (wsl.code !== 0 || !wsl.out) return { wsl: false, isim: false, tools: false, own };

@@ -9,7 +9,7 @@ import { inside, tree } from './files.js';
 
 export const ASSISTANTS = [['claude', 'Claude'], ['codex', 'Codex']];
 const TONGUE = { pt: 'português do Brasil', en: 'inglês (English)', es: 'espanhol (español)' };
-const BASE = `Você está dentro do NoMac, um programa que cria, compila e testa apps de iPhone no Windows, sem Mac e sem Xcode.
+const BASE = `Você está dentro do NoMac, um programa que cria, compila e testa apps de iPhone no ${process.platform === 'linux' ? 'Linux' : 'Windows'}, sem Mac e sem Xcode.
 A pasta atual é o projeto aberto. Mexa só nos arquivos dela. Não compile nem instale nada: o NoMac faz isso quando a pessoa clica em Executar.
 Quem lê pode não ser programador: responda curto e direto, dizendo o que mudou no app. Escreva só a resposta final, sem narrar o que está pensando ou o que vai fazer.`;
 

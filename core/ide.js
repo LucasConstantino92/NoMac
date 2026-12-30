@@ -1,5 +1,4 @@
-import { spawn } from 'node:child_process';
-import { capture, start } from './exec.js';
+import { capture, open as openProcess, start } from './exec.js';
 import { MOTOR_DIR, wslArgs } from './isim.js';
 
 const LANG = { swift: 'swift', dart: 'dart', ts: 'typescript', tsx: 'typescriptreact', js: 'javascript', jsx: 'javascriptreact' };
@@ -32,7 +31,7 @@ export function messageReader(onMessage) {
 // Inteligência do editor: conversa com o serviço oficial de cada linguagem (sourcekit-lsp, Dart, TypeScript), que roda no Linux.
 // A janela só conhece caminhos do projeto ("Views/Tela.swift"); a tradução de endereços fica aqui.
 export class Ide {
-  constructor(session, { open = (args) => spawn('wsl.exe', wslArgs(args, MOTOR_DIR), { windowsHide: true, env: { ...process.env, WSL_UTF8: '1' } }), run = start } = {}) {
+  constructor(session, { open = (args) => openProcess('wsl.exe', wslArgs(args, MOTOR_DIR)), run = start } = {}) {
     Object.assign(this, { session, open, run, project: null, server: null, falls: 0 });
     session.typing = new Map();      // problemas de agora, por arquivo; o assistente também os lê
     let before = null, task = null;

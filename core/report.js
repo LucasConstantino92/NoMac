@@ -31,7 +31,7 @@ export function scrub(text, { project, user = os.userInfo().username, host = os.
 export function report({ version, state, log, engine, windows = os.release(), ram = os.totalmem(), ...who }) {
   const p = state.project, clean = (t) => scrub(String(t), { project: p, names: p?.schemes, ...who });
   const error = state.setup?.error ?? state.error, last = log.slice(-LINES).map((l) => clean(l).slice(0, 300));
-  const facts = [['NoMac', version], ['Windows', windows], ['Memory', `${Math.round(ram / 1e9)} GB`], ['Engine', engine?.isim ? engine.version : engine?.wsl ? 'not installed' : 'no WSL'],
+  const facts = [['NoMac', version], [process.platform === 'linux' ? 'Linux' : 'Windows', windows], ['Memory', `${Math.round(ram / 1e9)} GB`], ['Engine', engine?.isim ? engine.version : engine?.wsl ? 'not installed' : 'no WSL'],
     ['Linux', engine?.own ? 'created by NoMac' : engine?.wsl ? 'already on this PC' : null], ['Project', p?.kind], ['Setup step', state.setup && !state.setup.done ? state.setup.step : null]];
   return { title: error ? clean(error).split('\n')[0].slice(0, 100) : '', text: [...facts.filter(([, v]) => v).map(([k, v]) => `- ${k}: ${v}`), ...(error ? ['', '**Error**', clean(error).slice(0, 600)] : []), ...(last.length ? ['', '**Last messages**', '```', ...last.map((l) => l.replaceAll('```', "'''")), '```'] : [])].join('\n') };
 }

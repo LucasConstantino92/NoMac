@@ -5,7 +5,8 @@ import { build, parse } from './plist.js';
 
 // Fala com o iPhone ligado no cabo. O serviço da Apple para Windows (Apple Mobile Device Support, porta 27015) leva a conversa até o aparelho,
 // e a confiança é a que a pessoa já deu nele ao tocar em Confiar. O NoMac só usa essa confiança, não cria nem guarda outra.
-const PORT = Number(process.env.NOMAC_USB) || 27015, LOCKDOWN = 62078, WAIT = 15000;
+// No Linux quem faz esse papel é o usbmuxd, que atende num arquivo em vez de numa porta. A conversa é a mesma.
+export const PORT = Number(process.env.NOMAC_USB) || (process.platform === 'linux' ? '/var/run/usbmuxd' : 27015), LOCKDOWN = 62078, WAIT = 15000;
 const fail = (code, text) => Object.assign(new Error(text), { code });
 const LOCKED = () => fail('locked', 'Desbloqueie o iPhone e tente de novo.');
 const TRUST = () => fail('trust', 'Desbloqueie o iPhone e toque em Confiar. Se a pergunta não aparecer, tire e ligue o cabo de novo.');
@@ -31,7 +32,7 @@ class Wire {
 }
 
 const connect = (port) => new Promise((ok, no) => {
-  const s = net.connect(port, '127.0.0.1', () => { s.off('error', bad); s.setNoDelay(true); ok(new Wire(s)); });
+  const s = net.connect(typeof port === 'string' ? { path: port } : { port, host: '127.0.0.1' }, () => { s.off('error', bad); s.setNoDelay(true); ok(new Wire(s)); });
   const bad = () => no(fail('service', 'Falta o iTunes, que conversa com o iPhone pelo cabo.'));
   s.once('error', bad);
 });

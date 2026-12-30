@@ -1,0 +1,4 @@
+#!/bin/sh
+# No Linux o endereço já é o certo: devolve o último argumento como veio. No Windows quem responde é o wslpath do WSL.
+for p in "$@"; do :; done
+printf '%s\n' "$p"

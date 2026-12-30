@@ -53,6 +53,7 @@ function fake(reply) {
   };
   return { run, calls };
 }
+const WINDOWS = { skip: process.platform === 'linux' && 'only on Windows' };      // etapas do WSL e caminhos C:\
 const project = { dir: 'C:\\apps\\Meu App', name: 'Meu App', container: 'Meu App.xcodeproj', runnable: true };
 
 test('reconhece cada tipo de projeto', async (t) => {
@@ -69,13 +70,13 @@ test('reconhece cada tipo de projeto', async (t) => {
   await assert.rejects(detectProject('relativo'), /caminho completo/);
 });
 
-test('ambiente sem WSL não fica pronto e explica o que falta', async () => {
+test('ambiente sem WSL não fica pronto e explica o que falta', WINDOWS, async () => {
   const d = await diagnose(createIsim(fake(() => ({ code: 1, lines: ['não instalado'] })).run), { apple: async () => false });
   assert.equal(d.ready, false);
   assert.deepEqual(d.items.filter((i) => !i.ok).map((i) => i.id).filter((i) => !['ram', 'disk'].includes(i)), ['wsl', 'isim', 'tools', 'itunes']);
 });
 
-test('preparar sem WSL pede permissão e avisa que precisa reiniciar', async () => {
+test('preparar sem WSL pede permissão e avisa que precisa reiniciar', WINDOWS, async () => {
   const f = fake(() => ({ code: 1 })), asked = [];
   const go = (ok) => setup(createIsim(f.run), { run: f.run, home: os.tmpdir(), elevate: async (...a) => { asked.push(a); return ok; } });
   assert.deepEqual(await go(true), { restart: true });
@@ -83,13 +84,13 @@ test('preparar sem WSL pede permissão e avisa que precisa reiniciar', async () 
   await assert.rejects(go(false), /permissão/);
 });
 
-test('preparar usa o Linux que já tem o motor e só instala o que foi pedido', async () => {
+test('preparar usa o Linux que já tem o motor e só instala o que foi pedido', WINDOWS, async () => {
   const f = fake((a) => ({ lines: a.includes('-q') ? ['Ubuntu'] : ['ok'] })), steps = [];
   const r = await setup(createIsim(f.run), { run: f.run, home: os.tmpdir(), elevate: () => assert.fail(), react: true, flutter: false, onStep: (s) => steps.push(s.step) });
   assert.deepEqual([r, steps], [{ restart: false }, ['wsl', 'tools', 'react']]);
 });
 
-test('iTunes: entra por último, não repete o que já existe e a falta dele não trava o resto', async () => {
+test('iTunes: entra por último, não repete o que já existe e a falta dele não trava o resto', WINDOWS, async () => {
   const f = fake((a) => ({ lines: a.includes('-q') ? ['Ubuntu'] : ['ok'] })), steps = [], engine = createIsim(f.run);
   const go = (ok) => setup(engine, { run: f.run, home: os.tmpdir(), elevate: () => assert.fail(), react: false, flutter: false, itunes: true, apple: async () => ok, onStep: (s) => steps.push(s.step) });
   assert.deepEqual(await go(true), { restart: false }); assert.deepEqual(steps, ['wsl', 'tools', 'itunes']);
@@ -139,7 +140,7 @@ test('tema da IA: lê o JSON da resposta e recusa outra coisa', async () => {
   await assert.rejects(invent(say('não sei')), /válido/);
 });
 
-test('ambiente sem compilador não fica pronto', async () => {
+test('ambiente sem compilador não fica pronto', WINDOWS, async () => {
   const d = await diagnose(createIsim(fake((a) => a.includes('toolchain') ? { code: 1 } : { lines: ['ok'] }).run));
   assert.deepEqual(d.items.filter((i) => !i.ok).map((i) => i.id), ['tools']);
 });
@@ -193,7 +194,7 @@ test('liga só o iPhone, sem projeto, e troca de aparelho', async () => {
   assert.deepEqual([s.state.device, s.state.error], ['off', null]);
 });
 
-test('Expo: compila pela cópia, liga a edição ao vivo uma vez e desliga junto com o aparelho', async () => {
+test('Expo: compila pela cópia, liga a edição ao vivo uma vez e desliga junto com o aparelho', WINDOWS, async () => {
   const expo = { dir: 'C:\\apps\\Meu App', name: 'Meu App', kind: 'expo', runnable: true, live: true };
   let metro = 0, off = 0;
   const f = fake((a) => (a.includes('rn.sh rodar') ? { lines: ['done: /home/u/x/Meu.app'] } : {})), ph = phone();
@@ -230,7 +231,7 @@ test('hold mantém a entrada do processo aberta até o kill', async () => {
   assert.equal(o.hold, true);
 });
 
-test('Flutter: usa o próprio script e entende os recados do Dart', async () => {
+test('Flutter: usa o próprio script e entende os recados do Dart', WINDOWS, async () => {
   const p = { dir: 'C:\\apps\\Meu App', name: 'Meu App', kind: 'flutter', runnable: true, live: true };
   const f = fake(() => ({ lines: ['done: /home/u/x/Runner.app'] }));
   const r = await createIsim(f.run, phone().framed).build(p, { onLine: () => {} }).done;
@@ -241,7 +242,7 @@ test('Flutter: usa o próprio script e entende os recados do Dart', async () => 
   assert.deepEqual([e.file, e.line, e.column, e.message], ['lib/main.dart', 12, 5, "Expected ';' after this."]);
 });
 
-test('erro de compilação aponta arquivo e linha e não liga o aparelho', async () => {
+test('erro de compilação aponta arquivo e linha e não liga o aparelho', WINDOWS, async () => {
   const f = fake(() => ({ code: 1, lines: ['/mnt/c/apps/Meu App/Meu App/A.swift:12:28: error: cannot find x in scope'] })), ph = phone();
   const s = new Session(createIsim(f.run, ph.framed));
   await s.open(project);
@@ -276,7 +277,7 @@ test('blocos do aparelho chegam inteiros mesmo picados', () => {
   assert.deepEqual(got, [['F', 'abc'], ['L', 'oi']]);
 });
 
-test('arquivos: não sai do projeto nem apaga mudança de fora', async (t) => {
+test('arquivos: não sai do projeto nem apaga mudança de fora', WINDOWS, async (t) => {
   const dir = await folder(t, { 'A.swift': 'um' });
   await assert.rejects(files.read(dir, '../fora.txt'), /fora do projeto/);
   await assert.rejects(files.write(dir, 'C:/Windows/x.txt', 'x'), /fora do projeto/);

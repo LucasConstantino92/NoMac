@@ -1,0 +1,9 @@
+#!/bin/sh
+# Um só arquivo para todos os comandos: o nome do atalho diz qual foi chamado (ver core/terminal.js).
+# Chamado pelo motor (env.sh, flutter.sh), que tem as ferramentas dele: como se o atalho não existisse.
+[ -z "$NM$NOMAC_SIMSDK" ] || exit 127
+tool=$(basename "$0"); here=$(dirname "$(readlink -f "$0")")
+# "open" também existe no Linux: só a pergunta do Expo pelo Simulator é nossa
+if [ "$tool" = open ]; then case "$*" in *Simulator*) ;; *) for f in /usr/bin/open /usr/bin/xdg-open; do [ -x "$f" ] && exec "$f" "$@"; done;; esac; fi
+command -v node >/dev/null 2>&1 && exec node "$here/nomac.mjs" "$tool" "$@"
+ELECTRON_RUN_AS_NODE=1 exec "$here/../../../nomac" "$here/nomac.mjs" "$tool" "$@"

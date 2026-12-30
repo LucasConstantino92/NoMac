@@ -8,8 +8,19 @@ L=${1:-pt}   # pt, en ou es
 d() { case $L in en) echo "$2";; es) echo "$3";; *) echo "$1";; esac; }
 fim() { echo; echo "$1"; [ -t 0 ] && read -rp "$(d "Aperte Enter para fechar." "Press Enter to close." "Pulsa Enter para cerrar.")"; exit "$2"; }
 
+# Um programa pode vir dentro de outro pacote (pkg-config vem no pkgconf): vale o que os instalados dizem oferecer.
+ha=$(dpkg-query -W -f='${db:Status-Status}|${Package}, ${Provides}\n' 2>/dev/null | sed -n 's/^installed|//p' | tr ',' '\n' | sed 's/(.*//; s/ //g')
+tem() { grep -qxF -- "$1" <<< "$ha"; }
+# Linux da própria pessoa: "falta" só confere (sai com 3 se faltar algo, 4 se não houver apt); "sistema" instala, já como administrador.
+case "${2:-}" in falta|sistema)
+  command -v apt-get >/dev/null && command -v dpkg >/dev/null || exit 4
+  faltam=(); for p in $PACOTES ${3:-}; do tem "$p" || faltam+=("$p"); done
+  [ ${#faltam[@]} -gt 0 ] || exit 0
+  [ "$2" = sistema ] || { echo "${faltam[*]}"; exit 3; }
+  export DEBIAN_FRONTEND=noninteractive; apt-get update -q && apt-get install -y --no-install-recommends "${faltam[@]}"; exit;;
+esac
 faltam=()
-for p in $PACOTES; do dpkg -s "$p" 2>/dev/null | grep -q '^Status: install ok installed' || faltam+=("$p"); done
+for p in $PACOTES; do tem "$p" || faltam+=("$p"); done
 if [ ${#faltam[@]} -gt 0 ]; then
   d "1 de 3: ferramentas do Linux. Digite a senha do Linux se for pedida (ela não aparece na tela)." "1 of 3: Linux tools. Type your Linux password if asked (it does not show on screen)." "1 de 3: herramientas de Linux. Escribe la contraseña de Linux si se pide (no aparece en pantalla)."
   # aberto pelo NoMac não há onde digitar senha: avisa com o código 3

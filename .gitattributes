@@ -6,3 +6,4 @@ examples/** text eol=lf
 templates/** text eol=lf
 engine/fonts/*.ttf binary
 *.jpg binary
+terminal/linux text eol=lf

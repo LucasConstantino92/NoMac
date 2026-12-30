@@ -1,6 +1,6 @@
-import { spawn } from 'node:child_process';
 import http from 'node:http';
 import net from 'node:net';
+import { LINUX, open as openProcess } from './exec.js';
 import { MOTOR_DIR, wslArgs } from './isim.js';
 
 const HOSTS = ['::1', '127.0.0.1'];
@@ -29,7 +29,14 @@ export function blocks(onBlock) {
   };
 }
 // Leva o Metro do Windows até o app, que roda no Linux. Mesma forma de um processo de exec.js: { done, kill }.
-export function bridge({ port, host }, { onLine = () => {}, open = () => spawn('wsl.exe', wslArgs(['python3', '-I', 'metro.py', String(port)], MOTOR_DIR), { windowsHide: true, env: { ...process.env, WSL_UTF8: '1' } }) } = {}) {
+export function bridge({ port, host }, o = {}) { return LINUX && !o.open ? watch({ port, host }) : carry({ port, host }, o); }
+// No Linux o app já alcança a porta do Expo sozinho; só falta perceber quando ele fecha.
+function watch(to) {
+  let end; const done = new Promise((r) => { end = r; }), kill = () => { clearInterval(timer); end({ code: 0 }); };
+  const timer = setInterval(() => { const s = net.connect(to); s.once('connect', () => s.destroy()); s.once('error', kill); }, 1000); timer.unref?.();
+  return { done, kill };
+}
+function carry({ port, host }, { onLine = () => {}, open = () => openProcess('wsl.exe', wslArgs(['python3', '-I', 'metro.py', String(port)], MOTOR_DIR)) } = {}) {
   const child = open(), sockets = new Map();
   const send = (n, type, data, from) => { if (child.stdin.writable && !child.stdin.write(block(n, type, data)) && from) { from.pause(); child.stdin.once('drain', () => from.resume()); } };
   child.stdin.setMaxListeners(0); child.stdin.on('error', () => {});

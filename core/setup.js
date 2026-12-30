@@ -4,7 +4,7 @@ import { mkdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { capture, start } from './exec.js';
+import { capture, LINUX, start } from './exec.js';
 import { MOTOR_DIR, OWN, wslArgs } from './isim.js';
 import { installItunes } from './itunes.js';
 
@@ -13,7 +13,7 @@ const HAND = { code: 3 };      // setup.sh: precisa de senha de administrador do
 
 // Instala tudo o que falta neste computador: WSL, um Linux só do NoMac (sem senha), o motor, o Swift e, se pedido, o que Expo e Flutter usam e o iTunes.
 // Pode ser chamado de novo: cada etapa pula o que já existe. onStep recebe { step, pct, detail }.
-export async function setup(engine, { home, elevate, react = true, flutter = true, itunes = false, lang = 'pt', signal, run = start, apple = installItunes, get = fetch, onStep = () => {}, onLine = () => {} }) {
+export async function setup(engine, { home, elevate, react = true, flutter = true, itunes = false, lang = 'pt', signal, run = start, linux = LINUX, apple = installItunes, get = fetch, onStep = () => {}, onLine = () => {} }) {
   const stop = () => { if (signal?.aborted) throw new Error('Preparação cancelada.'); };
   const exec = async (args, onOut = onLine) => {
     stop();
@@ -26,7 +26,7 @@ export async function setup(engine, { home, elevate, react = true, flutter = tru
   };
   const quiet = (args) => capture(run, 'wsl.exe', args, { timeout: 60000 });
 
-  onStep({ step: 'wsl' });
+  if (!linux) onStep({ step: 'wsl' });
   let state = await engine.check();
   if (!state.wsl && (await quiet(['--version'])).code !== 0) {
     if (!await elevate('wsl.exe', ['--install', '--no-distribution'])) throw new Error('O Windows precisa da sua permissão para instalar o WSL. Tente de novo e clique em Sim.');
@@ -68,11 +68,22 @@ export async function setup(engine, { home, elevate, react = true, flutter = tru
     if (r.code !== 0 && r.code !== HAND.code) throw new Error(error);
     return r.code;
   };
+  // No Linux da própria pessoa, os programas do sistema precisam da senha dela: quem pergunta é o sistema (pkexec), o NoMac não vê.
+  const system = async () => {
+    onStep({ step: 'tools' });
+    const need = await capture(run, 'bash', [path.join(MOTOR_DIR, 'setup.sh'), lang, 'falta', itunes ? 'usbmuxd' : ''], { timeout: 60000 });
+    if (need.code === 4) throw new Error('Por enquanto o NoMac prepara sozinho só o Ubuntu e o Debian.');
+    if (need.code === 0) return;
+    const p = run('pkexec', ['bash', path.join(MOTOR_DIR, 'setup.sh'), lang, 'sistema', itunes ? 'usbmuxd' : ''], { onLine }), kill = () => p.kill();
+    signal?.addEventListener('abort', kill); const r = await p.done; signal?.removeEventListener('abort', kill); stop();
+    if (r.code !== 0) throw new Error(r.code === 126 || r.code === 127 || r.code === -1 ? 'O Linux precisa da sua permissão para instalar as ferramentas. Tente de novo e digite a sua senha.' : 'Não foi possível instalar as ferramentas do Linux. Confira a internet e tente de novo.');
+  };
   // Um Linux que a pessoa já tinha só é usado se o motor já estiver nele.
-  if (!state.own && !state.isim) await create();
+  if (!linux && !state.own && !state.isim) await create();
   const tools = () => script('tools', 'setup.sh', 'Não foi possível instalar o motor. Confira a internet e tente de novo.', lang, 'janela');
+  if (linux) await system();
   if (await tools() === HAND.code) {
-    if (state.own) throw new Error('Não foi possível configurar o Linux.');
+    if (state.own || linux) throw new Error('Não foi possível configurar o Linux.');
     await create();
     await tools();
   }

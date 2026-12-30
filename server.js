@@ -3,6 +3,7 @@ import path from 'node:path';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { LINUX } from './core/exec.js';
 import { DEVICES } from './core/isim.js';
 import { create, TECHS } from './core/create.js';
 import { detectProject } from './core/project.js';
@@ -80,9 +81,9 @@ export function createServer({ session, engine, store, shell, assist = new Assis
     if (preparing) return;
     preparing = new AbortController();
     store.setSetup?.(want);
-    const step = (patch) => session.set({ setup: { steps: ['wsl', 'linux', 'tools', ...(want.react ? ['react'] : []), ...(want.flutter ? ['flutter'] : []), ...(want.itunes ? ['itunes'] : [])], running: true, ...patch } });
+    const step = (patch) => session.set({ setup: { steps: [...(LINUX ? [] : ['wsl', 'linux']), 'tools', ...(want.react ? ['react'] : []), ...(want.flutter ? ['flutter'] : []), ...(want.itunes ? ['itunes'] : [])], running: true, ...patch } });
     session.set({ error: null });
-    step({ step: 'wsl' });
+    step({ step: LINUX ? 'tools' : 'wsl' });
     let last;
     setup(engine, { ...want, home: shell.home, elevate: shell.elevate, lang: session.lang, signal: preparing.signal, onLine: (l) => session.line(l), onStep: (s) => step(last = s) })
       .then((r) => { if (!r.restart) store.setSetup?.(null); step({ ...last, running: false, restart: r.restart, done: !r.restart }); if (r.itunes === false) session.set({ error: 'O iTunes não foi instalado. Só o cabo precisa dele, e você pode tentar de novo em Instalar no meu iPhone.' }); },

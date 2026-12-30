@@ -892,6 +892,11 @@ const T = {
   'Ícones de pastas e arquivos': ['Folder and file icons', 'Iconos de carpetas y archivos'], 'Colorido': ['Colorful', 'Colorido'], 'Do tema': ['Theme color', 'Del tema'], 'Contorno': ['Outline', 'Contorno'], 'Sem ícones': ['No icons', 'Sin iconos'],
   'Instalar tudo': ['Install everything', 'Instalar todo'], 'Preparar também para': ['Also set up for', 'Preparar también para'], 'Expo e React Native': ['Expo and React Native', 'Expo y React Native'], 'Cancelar': ['Cancel', 'Cancelar'],
   'Tentar de novo': ['Try again', 'Intentar de nuevo'], 'Reiniciar agora': ['Restart now', 'Reiniciar ahora'], '{0} de {1}': ['{0} of {1}', '{0} de {1}'], 'Falta instalar.': ['Not installed yet.', 'Falta instalar.'],
+  'usbmuxd, para o cabo do iPhone': ['usbmuxd, for the iPhone cable', 'usbmuxd, para el cable del iPhone'],
+  'Por enquanto o NoMac prepara sozinho só o Ubuntu e o Debian.': ['For now NoMac can only set up Ubuntu and Debian by itself.', 'Por ahora NoMac solo prepara Ubuntu y Debian por su cuenta.'],
+  'O Linux precisa da sua permissão para instalar as ferramentas. Tente de novo e digite a sua senha.': ['Linux needs your permission to install the tools. Try again and type your password.', 'Linux necesita tu permiso para instalar las herramientas. Inténtalo de nuevo y escribe tu contraseña.'],
+  'Não foi possível instalar as ferramentas do Linux. Confira a internet e tente de novo.': ['The Linux tools could not be installed. Check your internet connection and try again.', 'No se pudieron instalar las herramientas de Linux. Revisa tu conexión e inténtalo de nuevo.'],
+  'Não encontrei um programa de terminal neste Linux.': ['No terminal program was found on this Linux.', 'No se encontró un programa de terminal en este Linux.'],
   'Ligando o WSL do Windows': ['Turning on Windows WSL', 'Activando WSL de Windows'], 'Baixando o Linux do NoMac': ['Downloading the NoMac Linux', 'Descargando el Linux de NoMac'],
   'Instalando o motor e o compilador Swift': ['Installing the engine and the Swift compiler', 'Instalando el motor y el compilador Swift'], 'Preparando Expo e React Native': ['Setting up Expo and React Native', 'Preparando Expo y React Native'], 'Preparando o Flutter': ['Setting up Flutter', 'Preparando Flutter'],
   'O Windows precisa reiniciar para ligar o WSL. Salve seus trabalhos; o NoMac continua sozinho depois.': ['Windows needs to restart to turn on WSL. Save your work; NoMac continues on its own afterwards.', 'Windows necesita reiniciar para activar WSL. Guarda tu trabajo; NoMac continúa solo después.'],
@@ -1014,17 +1019,21 @@ export const guess = (l) => (/^pt/i.test(l) ? 'pt' : /^es/i.test(l) ? 'es' : 'en
 let lang = 'pt';
 export const current = () => lang;
 export const setLang = (l) => { lang = LANGS.some(([id]) => id === l) ? l : 'en'; };
+// No Linux os textos são os mesmos, com os nomes de lá.
+const LINUX = typeof navigator !== 'undefined' && /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
+export const here = (s, linux = LINUX) => (linux && typeof s === 'string' ? s.replace(/\bWindows\b/g, 'Linux').replace(/\biTunes\b/g, 'usbmuxd') : s);
 const fill = (s, parts) => s.replace(/\{(\d)\}/g, (_, i) => parts[i] ?? '');
 const patterns = Object.keys(T).filter((k) => k.includes('{0}') && !k.startsWith('{0} rodando'))
   .map((k) => [new RegExp(`^${k.split(/\{\d\}/).map((p) => p.replace(/[.*+?^$()|[\]\\{}]/g, '\\$&')).join('(.+?)')}$`), k]).sort((a, b) => b[1].length - a[1].length);
 // tr('Fechar {0}', nome) ou tr(texto que veio pronto do servidor)
 export function tr(text, ...parts) {
-  if (lang === 'pt' || typeof text !== 'string') return parts.length ? fill(text, parts) : text;
+  if (typeof text !== 'string') return text;
+  if (lang === 'pt') { const s = LINUX && T[text] ? here(text) : text; return parts.length ? fill(s, parts) : s; }
   const col = lang === 'en' ? 0 : 1;
-  if (T[text]) return fill(T[text][col], parts);
+  if (T[text]) return fill(here(T[text][col]), parts);
   const [, body, tail] = text.match(/^(.*?)(\.\.\.|…)?$/s);
-  if (tail && T[body]) return T[body][col] + tail;
-  if (text.length < 400) for (const [re, k] of patterns) { const m = text.match(re); if (m) return fill(T[k][col], m.slice(1)); }
+  if (tail && T[body]) return here(T[body][col]) + tail;
+  if (text.length < 400) for (const [re, k] of patterns) { const m = text.match(re); if (m) return fill(here(T[k][col]), m.slice(1)); }
   return text;
 }
 // Traduz o que está escrito no HTML; guarda o português para poder trocar de idioma.
