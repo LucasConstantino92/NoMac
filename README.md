@@ -6,9 +6,9 @@
 
 **Create, build and test iPhone apps on Windows, without a Mac.**
 
-[![Download for Windows](https://img.shields.io/badge/Download-Windows_11-0078D4?style=for-the-badge)](https://github.com/lucaslessapacheco/NoMac/releases/latest/download/NoMac-0.16.3-setup.exe)
+[![Download for Windows](https://img.shields.io/badge/Download-Windows_11-0078D4?style=for-the-badge)](https://github.com/lucaslessapacheco/NoMac/releases/latest/download/NoMac-0.16.4-setup.exe)
 [![Downloads](https://img.shields.io/github/downloads/lucaslessapacheco/NoMac/total?style=for-the-badge&label=Downloads&color=8957e5)](https://github.com/lucaslessapacheco/NoMac/releases)
-[![Version 0.16.3](https://img.shields.io/badge/Version-0.16.3-2ea44f?style=for-the-badge)](#download)
+[![Version 0.16.4](https://img.shields.io/badge/Version-0.16.4-2ea44f?style=for-the-badge)](#download)
 [![License GPL 3.0](https://img.shields.io/badge/License-GPL_3.0-blue?style=for-the-badge)](LICENSE)
 [![Sponsor](https://img.shields.io/badge/Sponsor-%E2%9D%A4-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/lucaslessapacheco)
 
@@ -58,7 +58,7 @@ NoMac opens **Xcode (Swift)**, **Flutter**, **Expo** and **React Native** projec
 
 ## Download
 
-**[NoMac 0.16.3 for Windows](https://github.com/lucaslessapacheco/NoMac/releases/latest/download/NoMac-0.16.3-setup.exe)** (117 MB)
+**[NoMac 0.16.4 for Windows](https://github.com/lucaslessapacheco/NoMac/releases/latest/download/NoMac-0.16.4-setup.exe)** (117 MB)
 
 It is not code-signed yet, so Windows may show a warning. The app downloads everything else.
 
