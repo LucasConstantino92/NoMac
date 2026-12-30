@@ -55,6 +55,16 @@ static BOOL bytes(NSString *t, SEL s, void *b, NSUInteger max, NSUInteger *usado
   return n > 0;
 }
 id nomac_le_json(id dados, unsigned long opcoes, id *erro) { NSError *e; id r = [NSJSONSerialization JSONObjectWithData:dados options:opcoes error:&e]; *erro = e; return r; }
+void nomac_junta(Class de, NSString *para) {
+  Class c = NSClassFromString(para);
+  for (int k = 0; c && k < 2; k++) {      // os métodos do objeto e depois os da classe
+    unsigned n = 0;
+    Method *m = class_copyMethodList(k ? object_getClass(de) : de, &n);
+    for (unsigned i = 0; i < n; i++)
+      if (method_getName(m[i]) != @selector(load)) class_replaceMethod(k ? object_getClass(c) : c, method_getName(m[i]), method_getImplementation(m[i]), method_getTypeEncoding(m[i]));
+    free(m);
+  }
+}
 @interface NoMacAcertos : NSObject
 @end
 @implementation NoMacAcertos
@@ -463,6 +473,10 @@ static void ligaSaida(void) {
   ligaSaida();
   // Um ajuste do tocador de vídeo que só o iPhone conhece (usado pela expo-video): sem efeito aqui, em vez de derrubar o app.
   Class tocador = objc_getClass("AVPlayerViewController") ?: objc_getClass("_TtC5AVKit22AVPlayerViewController");
+  // As preferências do app também são lidas e gravadas por valueForKey.
+  Class prefs = NSClassFromString(@"NSUserDefaults");
+  class_addMethod(prefs, @selector(valueForUndefinedKey:), imp_implementationWithBlock(^id(NSUserDefaults *p, NSString *k) { return [p objectForKey:k]; }), "@@:@");
+  class_addMethod(prefs, @selector(setValue:forUndefinedKey:), imp_implementationWithBlock(^(NSUserDefaults *p, id v, NSString *k) { [p setObject:v forKey:k]; }), "v@:@@");
   if (tocador) class_addMethod(tocador, @selector(setValue:forUndefinedKey:), imp_implementationWithBlock(^(id t, id v, NSString *k) {}), "v@:@@");
   __block id (*foto)(id, SEL); foto = (id (*)(id, SEL))troca(CALayer.class, @selector(presentationLayer), ^id(CALayer *l) { return momento(l, foto(l, @selector(presentationLayer))); });
   __block id (*modelo)(id, SEL); modelo = (id (*)(id, SEL))troca(CALayer.class, @selector(modelLayer), ^id(CALayer *l) { return objc_getAssociatedObject(l, sel_registerName("nomacModelo")) ?: modelo(l, @selector(modelLayer)); });
@@ -483,4 +497,45 @@ __attribute__((constructor)) static void nm_tecladoDeitado(void) {
       for (UIWindow *w in UIApplication.sharedApplication.windows) lado = MAX(lado, MAX(w.safeAreaInsets.left, w.safeAreaInsets.right));
     real(v, qual, CGRectInset(f, lado, 0));
   }), method_getTypeEncoding(m));
+}
+// @synchronized: o motor divide poucas travas entre todos os objetos, e dois sem relação podem cair na mesma e se esperar para sempre
+// (o Firebase Performance parava o app ao abrir). Como no iPhone, aqui cada objeto em uso tem a sua.
+typedef struct TravaDoObjeto { struct TravaDoObjeto *prox; void *obj; int uso; pthread_mutex_t m; } TravaDoObjeto;
+#define NOMAC_LISTAS 64
+static struct { pthread_mutex_t m; TravaDoObjeto *l; } travas[NOMAC_LISTAS] = { [0 ... NOMAC_LISTAS - 1] = { PTHREAD_MUTEX_INITIALIZER, NULL } };
+static inline unsigned listaDe(void *o) { uintptr_t v = (uintptr_t)o; return (unsigned)((v >> 4) ^ (v >> 10)) % NOMAC_LISTAS; }
+int objc_sync_enter(id obj) {
+  void *o = (__bridge void *)obj;
+  if (!o) return 0;
+  unsigned i = listaDe(o);
+  pthread_mutex_lock(&travas[i].m);
+  TravaDoObjeto *t = travas[i].l, *livre = NULL;
+  for (; t && !(t->uso && t->obj == o); t = t->prox) if (!t->uso) livre = t;
+  if (!t && (t = livre)) t->obj = o;
+  if (!t) {
+    t = calloc(1, sizeof *t);
+    pthread_mutexattr_t a;
+    pthread_mutexattr_init(&a);
+    pthread_mutexattr_settype(&a, PTHREAD_MUTEX_RECURSIVE);
+    pthread_mutex_init(&t->m, &a);
+    pthread_mutexattr_destroy(&a);
+    t->obj = o;
+    t->prox = travas[i].l;
+    travas[i].l = t;
+  }
+  t->uso++;
+  pthread_mutex_unlock(&travas[i].m);
+  return pthread_mutex_lock(&t->m);
+}
+int objc_sync_exit(id obj) {
+  void *o = (__bridge void *)obj;
+  if (!o) return 0;
+  unsigned i = listaDe(o);
+  pthread_mutex_lock(&travas[i].m);
+  TravaDoObjeto *t = travas[i].l;
+  while (t && !(t->uso && t->obj == o)) t = t->prox;
+  int erro = t ? pthread_mutex_unlock(&t->m) : -1;
+  if (t && !erro) t->uso--;
+  pthread_mutex_unlock(&travas[i].m);
+  return erro ? -1 : 0;
 }

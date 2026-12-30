@@ -30,6 +30,10 @@ def fontes(d):
 TRECHOS = {
     'AppSettingsPlugin.swift': [(r'\bUIApplicationOpenNotificationSettingsURLString\b', 'UIApplication.openNotificationSettingsURLString')],
     'CLGeocoderProxyApiDelegate.swift': [(r'\.geocodePostalAddress\(postalAddress, preferredLocale', '.geocodeAddressString([postalAddress.street, postalAddress.city, postalAddress.state, postalAddress.postalCode, postalAddress.country].filter { !$0.isEmpty }.joined(separator: ", "), in: nil, preferredLocale')],
+    # O motor entrega este erro como uma lista de valores, sem o tipo de fora.
+    'FirebaseInstallationsPlugin.swift': [(r'InstallationsErrorCode\(\s*InstallationsErrorCode\s*\.Code\(rawValue: Int\(code\)\) \?\? InstallationsErrorCode\.unknown\s*\)', 'InstallationsErrorCode(rawValue: Int(code)) ?? InstallationsErrorCode.unknown')],
+    'FirebaseAppCheckPlugin.swift': [(r'AppCheckErrorCode\.Code\(rawValue:', 'AppCheckErrorCode(rawValue:')],
+    'GoogleSignInPlugin.swift': [(r'\bGIDSignInError\.', 'GIDSignInErrorCode.')],
     'ImageDataRequesting.swift': [(r'(?<!\.)\bCGImagePropertyOrientation\b', 'Photos.CGImagePropertyOrientation')],
     'ImagePickerPhotoAssetUtil.swift': [(r'\[(kCGImagePropertyGIF\w+)\]', r'[\1 as String]')],
     'ImagePickerPlugin.swift': [(r'previousKeyWindow\?\.makeKey\(\)', 'previousKeyWindow?.makeKeyAndVisible()')],
@@ -71,8 +75,24 @@ def ajustes_c(pasta):
             't.linkerSettings = (t.linkerSettings ?? []) + [' + ', '.join(f'.linkedFramework("{x}")' for x in usa) + '] }\n')
 
 
+def escreve_pacote(nome, destino, swift):
+    grava(os.path.join(destino, 'Package.swift'), f'''// swift-tools-version: 5.9
+import PackageDescription
+let package = Package(name: "{nome}", platforms: [.iOS("13.0")],
+  products: [.library(name: "{nome.replace('_', '-')}", targets: ["{nome}"])],
+  dependencies: [.package(name: "FlutterFramework", path: "../FlutterFramework")],
+  targets: [.target(name: "{nome}", dependencies: [.product(name: "FlutterFramework", package: "FlutterFramework")]{'' if swift else ', publicHeadersPath: "."'})])
+''' + ajustes_c(destino))
+    ajusta_swift(destino)
+    return nome.replace('_', '-')
+
+
 def pacote_do_plugin(nome, raiz, destino):
     """Copia o plugin como pacote Swift; se ele só tiver a receita antiga (podspec), escreve o pacote."""
+    nossa = os.path.join(os.path.dirname(os.path.abspath(__file__)), {'sentry_flutter': 'sentry'}.get(nome, '/'))
+    if nossa != '/':      # plugins com a parte iOS escrita por nós
+        shutil.copytree(nossa, os.path.join(destino, 'Sources', nome))
+        return escreve_pacote(nome, destino, True)
     for sub in ('ios', 'darwin'):
         d = os.path.join(raiz, sub, nome)
         if os.path.isfile(os.path.join(d, 'Package.swift')):
@@ -97,15 +117,7 @@ def pacote_do_plugin(nome, raiz, destino):
                 if len(pontes) > 1 or 'registerWithRegistrar' not in ler(pontes[0]):
                     return deixa_de_fora(nome, 'mistura Swift e Objective-C')
             shutil.copytree(classes, os.path.join(destino, 'Sources', nome), ignore=(lambda d, fs: [f for f in fs if f.endswith(('.m', '.h'))]) if any(swift) else None)
-            grava(os.path.join(destino, 'Package.swift'), f'''// swift-tools-version: 5.9
-import PackageDescription
-let package = Package(name: "{nome}", platforms: [.iOS("13.0")],
-  products: [.library(name: "{nome.replace('_', '-')}", targets: ["{nome}"])],
-  dependencies: [.package(name: "FlutterFramework", path: "../FlutterFramework")],
-  targets: [.target(name: "{nome}", dependencies: [.product(name: "FlutterFramework", package: "FlutterFramework")]{'' if any(swift) else ', publicHeadersPath: "."'})])
-''' + ajustes_c(destino))
-            ajusta_swift(destino)
-            return nome.replace('_', '-')
+            return escreve_pacote(nome, destino, any(swift))
     deixa_de_fora(nome, 'não tem parte iOS que eu conheça')
 
 

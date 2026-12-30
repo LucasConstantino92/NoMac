@@ -45,6 +45,9 @@ struct build_version_command { unsigned int cmd, cmdsize, platform, minos, sdk, 
 #ifndef FOUNDATION_STATIC_INLINE
 #define FOUNDATION_STATIC_INLINE static __inline__
 #endif
+#ifndef FOUNDATION_EXTERN_INLINE
+#define FOUNDATION_EXTERN_INLINE FOUNDATION_EXPORT inline
+#endif
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
 #import <CoreGraphics/CoreGraphics.h>
@@ -114,6 +117,7 @@ static inline Boolean UTTypeIsDynamic(CFStringRef _Nonnull t) { return [(__bridg
 // O motor tem por dentro e não declara.
 @interface NSURL (NoMacDeclara)
 @property (nullable, readonly, copy) NSURL *absoluteURL, *URLByDeletingLastPathComponent;
+@property (nullable, readonly, copy) NSString *password;
 + (nullable NSURL *)fileURLWithPathComponents:(NSArray<NSString *> *_Nonnull)partes;
 - (BOOL)checkResourceIsReachableAndReturnError:(NSError *_Nullable *_Nullable)erro;
 @end
@@ -145,6 +149,12 @@ static inline Boolean UTTypeIsDynamic(CFStringRef _Nonnull t) { return [(__bridg
 @end
 #include <fcntl.h>
 static inline int open_dprotected_np(const char *_Nonnull caminho, int modo, int classe, int opcoes, ...) { return open(caminho, modo, 0644); }
+#ifndef NSAssert1
+#define NSAssert1(c, d, a) NSAssert(c, d, a)
+#define NSAssert2(c, d, a, b) NSAssert(c, d, a, b)
+#define NSAssert3(c, d, a, b, e) NSAssert(c, d, a, b, e)
+#define NSAssert4(c, d, a, b, e, f) NSAssert(c, d, a, b, e, f)
+#endif
 @interface NSAssertionHandler : NSObject
 @property (class, readonly, strong, nonnull) NSAssertionHandler *currentHandler;
 - (void)handleFailureInMethod:(SEL _Nonnull)metodo object:(id _Nonnull)quem file:(NSString *_Nonnull)arquivo lineNumber:(NSInteger)linha description:(nullable NSString *)texto, ...;
@@ -172,9 +182,54 @@ typedef enum : uint16_t { tls_protocol_version_TLSv10 = 0x0301, tls_protocol_ver
 @interface NSObject (NoMacExtras)
 @property (nonatomic) tls_protocol_version_t TLSMinimumSupportedProtocolVersion;
 @end
+void nomac_junta(Class _Nonnull de, NSString *_Nonnull para);      // ver categorias(), em extras.py
+// A ordem dos bytes (Endian.h). Aqui o processador guarda o menor primeiro.
+#ifndef EndianU16_BtoN
+#define EndianU16_BtoN(x) __builtin_bswap16(x)
+#define EndianU16_NtoB(x) __builtin_bswap16(x)
+#define EndianU32_BtoN(x) __builtin_bswap32(x)
+#define EndianU32_NtoB(x) __builtin_bswap32(x)
+#define EndianU64_BtoN(x) __builtin_bswap64(x)
+#define EndianU64_NtoB(x) __builtin_bswap64(x)
+#define EndianU16_LtoN(x) (x)
+#define EndianU16_NtoL(x) (x)
+#define EndianU32_LtoN(x) (x)
+#define EndianU32_NtoL(x) (x)
+#define EndianU64_LtoN(x) (x)
+#define EndianU64_NtoL(x) (x)
+#endif
+#include <CFNetwork/CFNetwork.h>
+// Mensagens HTTP do CFNetwork (NoMacRede.m).
+#ifdef __cplusplus
+extern "C" {
+#endif
+typedef struct __CFHTTPMessage *CFHTTPMessageRef;
+extern const CFStringRef _Nonnull kCFHTTPVersion1_0, kCFHTTPVersion1_1;
+CFHTTPMessageRef _Nonnull CFHTTPMessageCreateEmpty(CFAllocatorRef _Nullable a, Boolean pedido) CF_RETURNS_RETAINED;
+CFHTTPMessageRef _Nonnull CFHTTPMessageCreateRequest(CFAllocatorRef _Nullable a, CFStringRef _Nonnull metodo, CFURLRef _Nonnull url, CFStringRef _Nonnull versao) CF_RETURNS_RETAINED;
+CFHTTPMessageRef _Nonnull CFHTTPMessageCreateResponse(CFAllocatorRef _Nullable a, CFIndex codigo, CFStringRef _Nullable texto, CFStringRef _Nonnull versao) CF_RETURNS_RETAINED;
+Boolean CFHTTPMessageAppendBytes(CFHTTPMessageRef _Nonnull m, const UInt8 *_Nonnull b, CFIndex n);
+Boolean CFHTTPMessageIsHeaderComplete(CFHTTPMessageRef _Nonnull m);
+Boolean CFHTTPMessageIsRequest(CFHTTPMessageRef _Nonnull m);
+CFIndex CFHTTPMessageGetResponseStatusCode(CFHTTPMessageRef _Nonnull m);
+CFStringRef _Nullable CFHTTPMessageCopyResponseStatusLine(CFHTTPMessageRef _Nonnull m) CF_RETURNS_RETAINED;
+CFStringRef _Nullable CFHTTPMessageCopyRequestMethod(CFHTTPMessageRef _Nonnull m) CF_RETURNS_RETAINED;
+CFStringRef _Nullable CFHTTPMessageCopyHeaderFieldValue(CFHTTPMessageRef _Nonnull m, CFStringRef _Nonnull nome) CF_RETURNS_RETAINED;
+CFDictionaryRef _Nullable CFHTTPMessageCopyAllHeaderFields(CFHTTPMessageRef _Nonnull m) CF_RETURNS_RETAINED;
+void CFHTTPMessageSetHeaderFieldValue(CFHTTPMessageRef _Nonnull m, CFStringRef _Nonnull nome, CFStringRef _Nullable valor);
+void CFHTTPMessageSetBody(CFHTTPMessageRef _Nonnull m, CFDataRef _Nonnull corpo);
+CFDataRef _Nullable CFHTTPMessageCopyBody(CFHTTPMessageRef _Nonnull m) CF_RETURNS_RETAINED;
+CFDataRef _Nullable CFHTTPMessageCopySerializedMessage(CFHTTPMessageRef _Nonnull m) CF_RETURNS_RETAINED;
+#ifdef __cplusplus
+}
+#endif
 static inline CFAllocatorRef _Nullable CFAllocatorGetDefault(void) { return kCFAllocatorDefault; }
 static inline const uint8_t *_Nullable class_getWeakIvarLayout(Class _Nullable c) { return NULL; }
 // Existem no motor, mas só o Swift as enxerga.
+@interface DCDevice : NSObject
+@end
+@interface DCAppAttestService : NSObject
+@end
 @interface NSURLSessionTaskMetrics : NSObject
 @end
 @protocol NoMacURLSessionMetrics <NSObject>

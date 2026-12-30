@@ -10,6 +10,10 @@
 extern "C" {
 #endif
 typedef int suseconds_t;
+typedef unsigned char u_char;
+typedef unsigned short u_short;
+typedef unsigned int u_int;
+typedef unsigned long u_long;
 static inline int fseeko(FILE *f, off_t at, int from) { return fseek(f, (long)at, from); }
 static inline off_t ftello(FILE *f) { return (off_t)ftell(f); }
 // O sistema do motor tem as travas de leitura e escrita, mas não as declara. Tamanhos iguais aos do iPhone.

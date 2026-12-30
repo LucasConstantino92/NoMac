@@ -119,7 +119,7 @@ def importa(path):
     """@import só existe com os módulos do clang, que o motor não liga em Objective-C: vira um #import do resumo do módulo."""
     if not PECAS or not ('/checkouts/' in path or '/.packages/' in path):
         return
-    r = subprocess.run(['grep', '-rlE', '--include=*.h', '--include=*.m', '--include=*.mm', r'^\s*@import |-Swift\.h[">]|isEqual:\(id\)' + ''.join('|' + re.escape(de) for v in extras.TRECHOS.values() for de, _ in v), path], capture_output=True, text=True)
+    r = subprocess.run(['grep', '-rlE', '--include=*.h', '--include=*.m', '--include=*.mm', r'^\s*@import |-Swift\.h[">]|isEqual:\(id\)|^@implementation +' + extras.REDE.replace('(?:', '(').replace(r'\w', '[A-Za-z]') + r' *\(|^- *\(nullable instancetype\) *init *\{' + ''.join('|' + re.escape(de) for v in extras.TRECHOS.values() for de, _ in v), path], capture_output=True, text=True)
     roots, pasta = [], PECAS / 'importa' / re.sub(r'\W', '_', path)
     for f in sorted(r.stdout.split('\n')):
         if not f or re.search(r'/(?:tests?|examples?|samples?)/', f[len(path):], re.I):
@@ -132,6 +132,9 @@ def importa(path):
             n = n.replace('isEqual:(id)', 'isEqual:(nullable id)')      # o motor declara este valor como opcional
         for de, para in extras.TRECHOS.get(os.path.basename(f), []):
             n = n.replace(de, para)
+        if f.endswith(('.m', '.mm')):
+            n = extras.categorias(n)
+            n = re.sub(r'^(-[ \t]*\()nullable (instancetype\)[ \t]*init[ \t]*\{)', r'\1\2', n, flags=re.M)      # no motor o init nunca volta vazio
         if n != t:
             copia = pasta / os.path.relpath(f, path)
             copia.parent.mkdir(parents=True, exist_ok=True)
@@ -145,6 +148,9 @@ def importa(path):
 
 def binario(self, pkg_dir, m, t):
     """Uma biblioteca que já vem pronta (xcframework): só os textos dela passam por ajuste, em cópia."""
+    if (extras.AQUI / 'prontos' / t['name']).is_dir():      # esta não abre no motor de jeito nenhum: entra a nossa, com os mesmos nomes
+        nossa = {'name': t['name'], 'type': 'regular', 'path': t['name'], 'dependencies': []}
+        return self.source_target(str(extras.AQUI / 'prontos'), {**m, 'targets': [nossa]}, nossa, self.empty())
     vistos = []
     add = self.b.add_binary
     self.b.add_binary = lambda caminho, res: (vistos.append(caminho), add(caminho, res))[1]
@@ -186,21 +192,32 @@ def resumos(builder):
     return base
 
 
-def resume(base, pkg_dir, t):
+def resume(base, pkg_dir, t, m):
     nome = t['name']
     if nome not in PEDIDOS:
         return
     if (base / f'{nome}-Swift.h').exists():
-        texto = f'#import "{base}/{nome}-Swift.h"\n'
+        # O cabeçalho que o Swift escreve conta com os módulos que ele cita.
+        cita = re.findall(r'^@import (\w+);', (base / f'{nome}-Swift.h').read_text(), re.M)
+        texto = ''.join(f'#import "{base}/NoMacModulo/{x}.h"\n' for x in cita if x in PEDIDOS and (base / f'NoMacModulo/{x}.h').exists()) + f'#import "{base}/{nome}-Swift.h"\n'
     else:
-        inc = os.path.join(pkg_dir, t.get('path') or f'Sources/{nome}', t.get('publicHeadersPath') or 'include')
-        mapa = os.path.join(inc, 'module.modulemap')
-        cab = [os.path.join(inc, h) for h in re.findall(r'^\s*(?:umbrella\s+)?header\s+"([^"]+)"', Path(mapa).read_text(), re.M)] if os.path.exists(mapa) else []
-        cab = cab or [c for c in (f'{inc}/{nome}/{nome}.h', f'{inc}/{nome}.h') if os.path.exists(c)][:1]
-        cab = cab or sorted(os.path.join(d, f) for d, _, fs in os.walk(inc) for f in fs if f.endswith('.h'))
-        texto = ''.join(f'#import "{os.path.normpath(c)}"\n' for c in cab)
+        texto = cabecalhos(pkg_dir, t)
+        # Na Apple, tocar em um cabeçalho de outro alvo do pacote traz o alvo inteiro.
+        for d in t.get('dependencies', []):
+            x = next((x for x in m['targets'] if x['name'] in (d.get('byName') or d.get('target') or [''])[:1] and x.get('type') == 'regular'), None)
+            texto = (cabecalhos(pkg_dir, x) if x else '') + texto
     if texto:
         grava(str(base / f'NoMacModulo/{nome}.h'), texto)
+
+
+def cabecalhos(pkg_dir, t):
+    nome = t['name']
+    inc = os.path.join(pkg_dir, t.get('path') or f'Sources/{nome}', t.get('publicHeadersPath') or 'include')
+    mapa = os.path.join(inc, 'module.modulemap')
+    cab = [os.path.join(inc, h) for h in re.findall(r'^\s*(?:umbrella\s+)?header\s+"([^"]+)"', Path(mapa).read_text(), re.M)] if os.path.exists(mapa) else []
+    cab = cab or [c for c in (f'{inc}/{nome}/{nome}.h', f'{inc}/{nome}.h') if os.path.exists(c)][:1]
+    cab = cab or sorted(os.path.join(d, f) for d, _, fs in os.walk(inc) for f in fs if f.endswith('.h'))
+    return ''.join(f'#import "{os.path.normpath(c)}"\n' for c in cab)
 
 
 USA, PLUGINS = {}, set()      # de quem cada módulo ou produto precisa, e os produtos que são de plugins do Flutter
@@ -231,24 +248,32 @@ def source_target(self, *a, **k):
             print('nomac-culpa:', *quem, file=sys.stderr)
         raise
     if base:
-        resume(base, a[0], a[2])
+        resume(base, a[0], a[2], a[1])
     vez = {}
     for i, o in enumerate(r['objs']):
         if len(OBJETOS.get(o, [])) > 1:
             r['objs'][i] = OBJETOS[o][vez.get(o, 0)]
             vez[o] = vez.get(o, 0) + 1
     # No iPhone, incluir <Framework/Framework.h> já liga o framework ao app.
-    usa = set()
+    usa, sdk = set(), exe.parent.parent / 'sdk'
     for o in r['objs']:
         try:
             deps = json.loads(Path(o + '.isimdeps').read_text())
             if deps['cmd'][1] == 'cc':
-                usa.update(re.findall(r'^[ \t]*#[ \t]*(?:import|include)[ \t]*<(\w+)/', Path(deps['cmd'][deps['cmd'].index('-c') + 1]).read_text(errors='replace'), re.M))
+                texto = Path(deps['cmd'][deps['cmd'].index('-c') + 1]).read_text(errors='replace')
+                usa.update(re.findall(r'^[ \t]*#[ \t]*(?:import|include)[ \t]*<(\w+)/', texto, re.M))
+                if re.search(r'^[ \t]*#[ \t]*(?:import|include)[ \t]*<sqlite3\.h>', texto, re.M) and '-lsqlite3' not in r['link']:
+                    r['link'].append('-lsqlite3')
         except (OSError, ValueError, KeyError):
             pass
     for f in sorted(usa):
-        if (exe.parent.parent / f'sdk/System/Library/Frameworks/{f}.framework').is_dir():
+        if (sdk / f'System/Library/Frameworks/{f}.framework').is_dir():
             r['link'] += ['-framework', f]
+    # Um framework que o motor só tem em Swift é ligado pela biblioteca dele.
+    for i, x in enumerate(r['link'][:-1]):
+        f = r['link'][i + 1]
+        if x == '-framework' and not (sdk / f'System/Library/Frameworks/{f}.framework').is_dir() and (sdk / f'usr/lib/swift/libswift{f}.dylib').exists():
+            r['link'][i:i + 2] = [f'-L{sdk}/usr/lib/swift', f'-lswift{f}']
     return r
 
 
@@ -402,6 +427,8 @@ def dump_package(path, *a, **k):
     for t in (m or {}).get('targets', []):
         # Dependência só para outros sistemas (Linux, por exemplo) não entra no app.
         t['dependencies'] = [d for d in t.get('dependencies', []) if not any(isinstance(c, dict) and c.get('platformNames') and 'ios' not in c['platformNames'] for v in d.values() if isinstance(v, list) for c in v)]
+        if t.get('publicHeadersPath') == '':      # os cabeçalhos ficam junto do código
+            t['publicHeadersPath'] = '.'
         # Sem "path", o SwiftPM procura também nestas pastas, não só em Sources.
         if not t.get('path') and t.get('type') in ('regular', 'executable') and not os.path.isdir(os.path.join(path, 'Sources', t['name'])):
             found = next((f'{d}/{t["name"]}' for d in ('Source', 'src', 'srcs') if os.path.isdir(os.path.join(path, d, t['name']))), None)

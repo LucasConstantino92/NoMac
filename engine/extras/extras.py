@@ -91,7 +91,8 @@ def _preparar(exe):
             objc = subprocess.run([str(exe), 'cc', '-fobjc-arc', '-I', str(pasta), '-c', str(AQUI / 'NoMacObjC.m'), '-o', str(pasta / 'NoMacObjC.o')], stdout=reg, stderr=reg, env=limpo).returncode == 0
             ar = str(next((a for a in Path.home().glob('.local/share/swiftly/toolchains/*/usr/bin/llvm-ar')), 'llvm-ar'))
             objc = objc and subprocess.run([str(exe), 'cc', '-fobjc-arc', '-Wno-everything', '-c', str(AQUI / 'NoMacSistema.m'), '-o', str(pasta / 'NoMacSistema.o')], stdout=reg, stderr=reg, env=limpo).returncode == 0 \
-                and subprocess.run([ar, '--format=darwin', 'rcs', str(pasta / 'libNoMacSistema.a'), str(pasta / 'NoMacSistema.o')], stdout=reg, stderr=reg, env=limpo).returncode == 0
+                and subprocess.run([str(exe), 'cc', '-fobjc-arc', '-Wno-everything', '-c', str(AQUI / 'NoMacRede.m'), '-o', str(pasta / 'NoMacRede.o')], stdout=reg, stderr=reg, env=limpo).returncode == 0 \
+                and subprocess.run([ar, '--format=darwin', 'rcs', str(pasta / 'libNoMacSistema.a'), str(pasta / 'NoMacSistema.o'), str(pasta / 'NoMacRede.o')], stdout=reg, stderr=reg, env=limpo).returncode == 0
             objc = objc and subprocess.run([str(exe), 'swiftc', '-parse-as-library', '-module-name', 'NoMacTroca', '-swift-version', '5', '-I', str(pasta), *vfs(pasta), '-wmo', '-c', str(AQUI / 'NoMacTroca.swift'),
                                             '-o', str(pasta / 'NoMacTroca.o')], stdout=reg, stderr=reg, env=limpo).returncode == 0
             for m in MODULOS:
@@ -291,6 +292,9 @@ def conserta(t, linha, coluna, erro):
     # Guardar em um NSMutableDictionary com a chave lida de outro dicionário: no iPhone ela já vem como serve.
     if erro.startswith("argument type 'Any' does not conform to expected type 'NSCopying'") and (m := re.match(r'(\s*\w+\[\w+)(\]\s*=[^=].*)$', texto_linha)):
         return t[:comeco] + m.group(1) + ' as! NSCopying' + m.group(2) + t[comeco + len(texto_linha):]
+    # O pedido de internet do motor guarda esta escolha como número.
+    if (m := re.match(r"type 'UInt' has no member '((?:reload|return|use)\w+)'", erro)) and re.search(r'\bcachePolicy\s*=\s*\.' + m.group(1), texto_linha):
+        return t[:comeco] + texto_linha.replace('.' + m.group(1), f'URLRequest.CachePolicy.{m.group(1)}.rawValue') + t[comeco + len(texto_linha):]
     if "'userInfo' is a get-only property" in erro and '.userInfo' in texto_linha:
         return t[:comeco] + texto_linha.replace('.userInfo', '.nomacUserInfo') + t[comeco + len(texto_linha):]
     if "'NSExceptionName' (aka 'NSString') is not implicitly convertible to 'String'" in erro and 'NSExceptionName(' in texto_linha:
@@ -378,6 +382,13 @@ def dono(t, i):
 
 # Trechos que o motor não aceita em bibliotecas conhecidas: (nome do arquivo, como é, como fica). Só na cópia (compile_app.py).
 TRECHOS = {
+    # Realtime Database: a conexão é aberta duas vezes, e a primeira vem antes de ela ter uma linha para receber os avisos.
+    # No motor, o aviso de que ela abriu se perdia quando isso era rápido demais. Fica só a segunda.
+    'FSRWebSocket.m': [('    [_outputStream open];', '    if (_scheduledRunloops.count) [_outputStream open];'),
+                       ('    [_inputStream open];', '    if (_scheduledRunloops.count) [_inputStream open];')],
+    # Realtime Database: no motor, qualquer número é igual ao "não número".
+    'FValidation.m': [('[[NSDecimalNumber notANumber] isEqualToNumber:value]', 'isnan([(NSNumber *)value doubleValue])')],
+    'GIDAuthStateMigration.m': [('(CFDictionaryRef)query', '(__bridge CFDictionaryRef)query')],
     # Crashlytics: o que lê o estado do processador na hora da queda não existe no simulador. Erros registrados pelo app continuam.
     'FIRCLSFeatures.h': [('#define CLS_COMPACT_UNWINDED_ENABLED 1', '#define CLS_COMPACT_UNWINDED_ENABLED 0'),
                          ('#define CLS_DWARF_UNWINDING_ENABLED 1', '#define CLS_DWARF_UNWINDING_ENABLED 0'),
@@ -391,6 +402,32 @@ TRECHOS = {
     # As classes de internet do motor não aceitam filhas; os cookies ficam em um pote separado, do próprio motor.
     'GTMSessionFetcher.m': [('@implementation GTMSessionCookieStorage {', '@interface NoMacGTMCookies : NSObject @end @implementation NoMacGTMCookies {'),
                             ('[[GTMSessionCookieStorage alloc] init]', '(id)[NSHTTPCookieStorage sharedCookieStorageForGroupContainerIdentifier:@"nomac.gtm"]'),],
+}
+# As classes de internet do motor são escritas em Swift e não aceitam uma categoria (@implementation NSURLRequest (Nome)).
+REDE = r'NS(?:MutableURLRequest|URLRequest|URLResponse|HTTPURLResponse|CachedURLResponse|URLCache|URLCredential|URLProtectionSpace|URLAuthenticationChallenge|URLSession\w*|HTTPCookie(?:Storage)?)'
+CATEGORIA = re.compile(rf'@implementation[ \t]+({REDE})[ \t]*\([ \t]*(\w*)[ \t]*\)(.*?)^@end', re.M | re.S)
+
+
+def categorias(t):
+    """Os métodos da categoria passam para uma classe nossa, que os entrega à verdadeira quando o app abre. As linhas não mudam de lugar."""
+    def troca(m):
+        classe, corpo = m.group(1), []
+        for parte in re.split(r'^(?=[-+][ \t]*\()', m.group(3), flags=re.M):
+            corpo.append(re.sub(r'(?<![\w.@>])self\b', classe if parte.startswith('+') else f'(({classe} *)self)', parte))
+        nossa = f'NoMac_{classe}_{m.group(2)}'
+        return f'@interface {nossa} : NSObject @end @implementation {nossa} + (void)load {{ nomac_junta(self, @"{classe}"); }}{"".join(corpo)}@end'
+    return CATEGORIA.sub(troca, t)
+
+
+# O mesmo para arquivos em Swift.
+TRECHOS_SWIFT = {
+    # App Check: o motor não tem a classe NSBlock, então o bloco é reconhecido pelo nome da dele.
+    'AppCheckCoreAPIService.swift': [('} else if let cls = Self.nsBlockClass, (obj as AnyObject).isKind(of: cls) {', '} else if NSStringFromClass(type(of: obj as AnyObject)).hasSuffix("Block__") {')],
+    # Login do Google: a fila vem do Objective-C como objeto, e o motor não a devolve ao Swift. A padrão deste pacote é a principal.
+    'AuthSession.swift': [('fetcherService?.callbackQueue ?? DispatchQueue.main', 'DispatchQueue.main')],
+    # App Check: no motor o DCDevice só existe para o Swift. Como no simulador da Apple, ele responde que não há suporte.
+    'DCDevice+GACDeviceCheckTokenGenerator.swift': [('extension DCDevice: AppCheckCoreDeviceCheckTokenGenerator {}', 'extension DCDevice: AppCheckCoreDeviceCheckTokenGenerator { '
+        '@objc public var isSupported: Bool { false }; @_implements(AppCheckCoreDeviceCheckTokenGenerator, generateToken(completionHandler:)) @objc(generateTokenWithCompletionHandler:) public func nomacToken(completionHandler: @escaping @Sendable (Data?, Error?) -> Void) { completionHandler(nil, DCError(.featureUnsupported)) } }')],
 }
 ATALHOS = Path.home() / '.local/share/nomac/atalhos'
 
@@ -502,6 +539,13 @@ class Copia:
     def texto(self, f):
         return self.nome(f).read_text().split('\n', 1)[1] if f in self.feitas else Path(f).read_text()
 
+    @staticmethod
+    def original(f):
+        t = Path(f).read_text()
+        for de, para in TRECHOS_SWIFT.get(os.path.basename(f), []):
+            t = t.replace(de, para)
+        return t
+
     def guardar(self, f, t):
         self.pasta.mkdir(parents=True, exist_ok=True)
         self.feitas[f] = hashlib.sha256(Path(f).read_bytes()).hexdigest()
@@ -515,11 +559,10 @@ class Copia:
             if self.usar(f) != f:
                 continue
             try:
-                t = Path(f).read_text()
+                n = sempre(self.original(f))
             except (OSError, UnicodeDecodeError):
                 continue
-            n = sempre(t)
-            if n != t:
+            if n != Path(f).read_text():
                 self.guardar(f, n)
 
     def adaptar(self, arquivos, saida, primeira):
@@ -533,7 +576,7 @@ class Copia:
         if primeira:
             for f in arquivos:
                 try:
-                    t = Path(f).read_text()
+                    t = self.original(f)
                 except (OSError, UnicodeDecodeError):
                     continue
                 n = geral(t)
