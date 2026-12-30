@@ -112,15 +112,17 @@ def _swift(cmd):
     if kit.ATALHOS.is_dir():
         cmd += ['-Xcc', '-I' + str(kit.ATALHOS)]
     copia.antes(fontes)
+    tentados = set()
     for vez in range(15):
         fim, saida = _calado([copia.usar(c) if c.endswith('.swift') else c for c in cmd] + extras)
         if fim is None:
             sys.stderr.write(saida)
             return None
-        if kit.atalhos(saida) and '-I' + str(kit.ATALHOS) not in cmd:
+        atalho = kit.atalhos(saida, tentados)
+        if atalho and '-I' + str(kit.ATALHOS) not in cmd:
             cmd += ['-Xcc', '-I' + str(kit.ATALHOS)]
             continue
-        if vez < 13 and (kit.atalhos(saida) or kit.cabecalhos(saida) or copia.adaptar(fontes, saida, vez == 0)):
+        if vez < 13 and (atalho or kit.cabecalhos(saida) or copia.adaptar(fontes, saida, vez == 0)):
             continue
         if not extras:      # o que falta pode estar nas nossas peças
             extras = kit.sinais(PECAS, fontes)
@@ -156,9 +158,10 @@ def _um(cmd):
             if fim is None:
                 return None
             marca.touch()
+        tentados = set()
         for _ in range(8):
             fim, saida = _calado(cmd + mais_isto)
-            if fim is None or not kit.atalhos(saida):
+            if fim is None or not kit.atalhos(saida, tentados):
                 break
         sys.stderr.write(saida)
         if fim:

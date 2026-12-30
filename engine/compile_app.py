@@ -69,6 +69,7 @@ sys.stderr = Tela(sys.stderr)
 def compila_um(cmd):
     """Um arquivo em C. Se faltar um cabeçalho que a Apple tem separado, cria o atalho e tenta de novo."""
     plugin = '/.packages/' in cmd[cmd.index('-c') + 1]
+    tentados = set()
     for vez in range(12):
         sys.stderr.meu.texto = saida = io.StringIO()
         try:
@@ -78,7 +79,7 @@ def compila_um(cmd):
             fim = e
         finally:
             sys.stderr.meu.texto = None
-        if fim and extras.atalhos(saida.getvalue()):
+        if fim and extras.atalhos(saida.getvalue(), tentados):
             continue
         # Um plugin escrito sem ARC, ou que chama algo que o motor não declara, só compila sem ele.
         if fim and plugin and '-fobjc-arc' in cmd and re.search(r'error: .*(?:ARC|no known (?:class|instance) method|no visible @interface)', saida.getvalue()):

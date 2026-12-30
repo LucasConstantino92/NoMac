@@ -7,6 +7,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 AQUI = Path(__file__).resolve().parent
@@ -391,33 +392,39 @@ TRECHOS = {
 ATALHOS = Path.home() / '.local/share/nomac/atalhos'
 
 
-def atalhos(saida):
+def _atalho(a, texto, tentados):
+    """Cria o atalho e diz se vale tentar de novo. Outro arquivo, compilado ao mesmo tempo, pode ter acabado de criar o mesmo:
+    quem passa a lista dos que já tentou também tenta de novo, uma vez para cada atalho."""
+    if a.exists() and a.read_text() == texto:
+        if tentados is None or a in tentados:
+            return False
+    else:
+        a.parent.mkdir(parents=True, exist_ok=True)
+        parte = a.with_name(f'{a.name}.{os.getpid()}-{threading.get_ident()}')      # os outros só veem o arquivo já inteiro
+        parte.write_text(texto)
+        os.replace(parte, a)
+    if tentados is not None:
+        tentados.add(a)
+    return True
+
+
+def atalhos(saida, tentados=None):
     """<CoreLocation/CLLocation.h>: a Apple tem um arquivo por classe e o motor, um só por framework. O avulso passa a apontar
-    para o inteiro. Devolve se criou algum."""
+    para o inteiro. Devolve se vale tentar de novo."""
     novo = False
     for f, h in set(re.findall(r"'(\w+)/(\w+)\.h' file not found", saida)):
-        a = ATALHOS / f / f'{h}.h'
-        if f != h and not a.exists() and any((p / f'System/Library/Frameworks/{f}.framework/Headers/{f}.h').exists() for p in SDKS):
-            a.parent.mkdir(parents=True, exist_ok=True)
-            a.write_text(f'#import <{f}/{f}.h>\n')
-            novo = True
+        if f != h and any((p / f'System/Library/Frameworks/{f}.framework/Headers/{f}.h').exists() for p in SDKS):
+            novo |= _atalho(ATALHOS / f / f'{h}.h', f'#import <{f}/{f}.h>\n', tentados)
     for h in set(re.findall(r"'dispatch/(\w+)\.h' file not found", saida)):
-        a = ATALHOS / 'dispatch' / f'{h}.h'
-        if h != 'dispatch' and not a.exists():
-            a.parent.mkdir(parents=True, exist_ok=True)
-            a.write_text('#include <dispatch/dispatch.h>\n')
-            novo = True
+        if h != 'dispatch':
+            novo |= _atalho(ATALHOS / 'dispatch' / f'{h}.h', '#include <dispatch/dispatch.h>\n', tentados)
     # Bibliotecas do React Native que pedem um cabeçalho dele sem dizer a pasta.
-    for h in set(re.findall(r"error: '(RCT\w+|\w+Spec)\.h' file not found", saida)):
-        a = ATALHOS / f'{h}.h'
-        if not a.exists():
-            ATALHOS.mkdir(parents=True, exist_ok=True)
-            a.write_text(f'#import <{h if h.endswith("Spec") else "React"}/{h}.h>\n')
-            novo = True
+    imagem = 'RCTImagePrimitivesConversions'
+    for h in set(re.findall(r"error: '(RCT\w+|\w+Spec)\.h' file not found", saida)) - {imagem}:
+        novo |= _atalho(ATALHOS / f'{h}.h', f'#import <{h if h.endswith("Spec") else "React"}/{h}.h>\n', tentados)
     # Partes do motor do React Native citadas só pelo nome.
-    if (a := ATALHOS / 'RCTImagePrimitivesConversions.h').exists() and a.name in saida and not a.read_text().startswith('#import <react/'):
-        a.write_text('#import <react/renderer/imagemanager/RCTImagePrimitivesConversions.h>\n')
-        novo = True
+    if re.search(rf"'(?:React/)?{imagem}\.h' file not found", saida):
+        novo |= _atalho(ATALHOS / f'{imagem}.h', f'#import <react/renderer/imagemanager/{imagem}.h>\n', tentados)
     return novo
 
 
