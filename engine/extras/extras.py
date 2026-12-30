@@ -288,6 +288,9 @@ def conserta(t, linha, coluna, erro):
                 if not n:
                     return t[:aqui] + 'NSDictionary(dictionary: ' + t[aqui:i + 1] + ')' + t[i + 1:]
             i += 1
+    # Guardar em um NSMutableDictionary com a chave lida de outro dicionário: no iPhone ela já vem como serve.
+    if erro.startswith("argument type 'Any' does not conform to expected type 'NSCopying'") and (m := re.match(r'(\s*\w+\[\w+)(\]\s*=[^=].*)$', texto_linha)):
+        return t[:comeco] + m.group(1) + ' as! NSCopying' + m.group(2) + t[comeco + len(texto_linha):]
     if "'userInfo' is a get-only property" in erro and '.userInfo' in texto_linha:
         return t[:comeco] + texto_linha.replace('.userInfo', '.nomacUserInfo') + t[comeco + len(texto_linha):]
     if "'NSExceptionName' (aka 'NSString') is not implicitly convertible to 'String'" in erro and 'NSExceptionName(' in texto_linha:

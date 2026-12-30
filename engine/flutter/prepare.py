@@ -26,12 +26,27 @@ def fontes(d):
     return [os.path.join(r, f) for r, _, fs in os.walk(d) for f in fs if f.endswith(('.swift', '.m', '.mm', '.c', '.cc', '.cpp'))]
 
 
+# Trechos de plugins conhecidos, só na cópia: o que o motor escreve de outro jeito.
+TRECHOS = {
+    'AppSettingsPlugin.swift': [(r'\bUIApplicationOpenNotificationSettingsURLString\b', 'UIApplication.openNotificationSettingsURLString')],
+    'CLGeocoderProxyApiDelegate.swift': [(r'\.geocodePostalAddress\(postalAddress, preferredLocale', '.geocodeAddressString([postalAddress.street, postalAddress.city, postalAddress.state, postalAddress.postalCode, postalAddress.country].filter { !$0.isEmpty }.joined(separator: ", "), in: nil, preferredLocale')],
+    'ImageDataRequesting.swift': [(r'(?<!\.)\bCGImagePropertyOrientation\b', 'Photos.CGImagePropertyOrientation')],
+    'ImagePickerPhotoAssetUtil.swift': [(r'\[(kCGImagePropertyGIF\w+)\]', r'[\1 as String]')],
+    'ImagePickerPlugin.swift': [(r'previousKeyWindow\?\.makeKey\(\)', 'previousKeyWindow?.makeKeyAndVisible()')],
+    # O nome CVPixelBuffer existe duas vezes aqui, no motor e no Flutter. É o mesmo objeto.
+    'SwiftPdfxPlugin.swift': [(r'^import CoreGraphics$', 'import CoreGraphics\nimport CoreVideo'), (r'(var pixBuf ?: )CVPixelBuffer', r'\1CoreVideo.CVPixelBuffer'), (r'-> Unmanaged<CVPixelBuffer>', '-> Unmanaged<Flutter.CVPixelBuffer>'),
+                              (r'Unmanaged<CVPixelBuffer>\.passRetained\(pixBuf!\)', 'Unmanaged<Flutter.CVPixelBuffer>.fromOpaque(Unmanaged.passRetained(pixBuf!).toOpaque())')],
+}
+
+
 def ajusta_swift(raiz):
     """Só na cópia: marca como @MainActor as classes que na Apple já são por causa do delegate."""
     for f in fontes(raiz):
         if f.endswith('.swift') and os.path.basename(f) != 'Package.swift':
             t = ler(f)
-            n = re.sub(r'^((?:(?:public|final|open|internal|private|fileprivate) )*class \w+\s*:[^{]*\b(?:(?:SF|UI|PH|WK|MF|SK|AS)\w*(?:Delegate|DataSource|Providing)|FlutterPlugin)\b)', r'@MainActor \1', t, flags=re.M)
+            n = re.sub(r'(?<!@MainActor\n)^((?:(?:public|final|open|internal|private|fileprivate) )*class \w+\s*:[^{]*\b(?:(?:SF|UI|PH|WK|MF|SK|AS)\w*(?:Delegate|DataSource|Providing)|FlutterPlugin)\b)', r'@MainActor \1', t, flags=re.M)
+            for de, para in TRECHOS.get(os.path.basename(f), []):
+                n = re.sub(de, para, n, flags=re.M)
             if re.search(r'\bfunc dealloc\(\)', n):      # sensors_plus: no motor este nome é o do fim do objeto
                 n = re.sub(r'\bdealloc\(\)', 'nomacFim()', re.sub(r'\bfunc dealloc\(\)', '@MainActor func dealloc()', n))
             if n != t:

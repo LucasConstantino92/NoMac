@@ -98,8 +98,9 @@ rodar() {
       python3 -I "$AQUI/prepare.py" "$W" "$NF" "${fora[@]}" > "$M/prepara.log" 2>&1 || { tail -5 "$M/prepara.log"; kill $D 2>/dev/null; falha "Não foi possível preparar a parte iOS."; }
       rm -rf "${W:?}/saida"; (cd ios && python3 "$AQUI/../compile_app.py" -project Runner.xcodeproj -scheme Runner -configuration Debug -o ../saida) > "$M/build.log" 2>&1 && break
       f=$(grep -E 'error:|isim build: ' "$M/build.log" | grep -oE 'Packages/\.packages/[A-Za-z0-9_]+' | sed 's#.*/##' | grep -v FlutterFramework | tail -1)      # um plugin que não compila não derruba o app
-      [ -n "$f" ] && [[ " ${fora[*]} " != *" $f "* ]] || break
-      cp "$M/build.log" "$M/plugin-$f.log"; fora+=("$f")
+      [ -n "$f" ] || f=$(sed -nE 's/^nomac-culpa: //p' "$M/build.log" | tail -1)      # nem um pacote que só plugins usam
+      v=${#fora[@]}; for f in $f; do [[ " ${fora[*]} " == *" $f "* ]] || { cp "$M/build.log" "$M/plugin-$f.log"; fora+=("$f"); }; done
+      [ ${#fora[@]} -gt "$v" ] || break
     done
     unset LD_LIBRARY_PATH; wait $D || exit 1
     [ -f "$APP/Runner" ] || { sed "s#$W/#$O/#g" "$M/build.log" | grep -vE 'no version information' | grep -E 'error|isim build:' | tail -12; falha "A compilação falhou. Detalhes em $M/build.log"; }

@@ -1,6 +1,12 @@
 // Entra antes do cabeçalho principal de um pacote em Objective-C quando o Swift o importa: o que os cabeçalhos do iPhone
 // trazem junto, e o nome das classes que no motor só existem em Swift (os métodos que as usam ficam de fora do Swift).
 #pragma once
+#ifndef NS_EXTENSION_UNAVAILABLE
+#define NS_EXTENSION_UNAVAILABLE(...)
+#endif
+#ifndef NS_EXTENSION_UNAVAILABLE_IOS
+#define NS_EXTENSION_UNAVAILABLE_IOS(...)
+#endif
 #include "sys/cdefs.h"
 #import <UIKit/UIKit.h>
 #import <CoreImage/CoreImage.h>

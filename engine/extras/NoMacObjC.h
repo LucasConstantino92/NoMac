@@ -9,6 +9,12 @@
 #define API_TO_BE_DEPRECATED 100000
 #endif
 typedef unsigned int uint;
+#ifndef NS_EXTENSION_UNAVAILABLE
+#define NS_EXTENSION_UNAVAILABLE(...)
+#endif
+#ifndef NS_EXTENSION_UNAVAILABLE_IOS
+#define NS_EXTENSION_UNAVAILABLE_IOS(...)
+#endif
 #include "sys/cdefs.h"
 #ifndef LC_ENCRYPTION_INFO_64
 #define LC_ENCRYPTION_INFO_64 0x2C
@@ -147,7 +153,13 @@ static inline int open_dprotected_np(const char *_Nonnull caminho, int modo, int
 @interface NSDate (NoMacExtras)
 + (NSTimeInterval)timeIntervalSinceReferenceDate;
 @end
+@protocol UIActionSheetDelegate <NSObject>
+@end
+@interface UIButton (NoMacExtras)
+@property (nonatomic) UIEdgeInsets imageEdgeInsets, titleEdgeInsets;      // guardados, sem mexer no desenho
+@end
 @interface NSBundle (NoMacExtras)
+- (nullable instancetype)initWithURL:(NSURL *_Nonnull)url;
 - (NSArray<NSString *> *_Nonnull)pathsForResourcesOfType:(nullable NSString *)tipo inDirectory:(nullable NSString *)pasta;
 + (NSArray<NSString *> *_Nonnull)preferredLocalizationsFromArray:(NSArray<NSString *> *_Nonnull)tem forPreferences:(nullable NSArray<NSString *> *)quer;
 @end

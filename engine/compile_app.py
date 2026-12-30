@@ -161,6 +161,7 @@ def binario(self, pkg_dir, m, t):
             depois = re.sub(r'(@property\s*\([^)]*\bstrong\b[^)]*\)\s*)dispatch_queue_t\b', r'\1NSObject *', antes)
         else:                      # no iOS novo parte do SwiftUI mudou de nome por dentro
             depois = re.sub(r'\bSwiftUICore\b', 'SwiftUI', antes)
+            depois = re.sub(r'^((?:@\w+ )*import ObjectiveC)\.\w+$', r'\1', depois, flags=re.M)
         if depois != antes:
             copia = pasta / str(f).lstrip('/')
             copia.parent.mkdir(parents=True, exist_ok=True)
@@ -181,7 +182,7 @@ def resumos(builder):
         ONDE[:] = [str(base)]
     for m in PEDIDOS:
         if not (base / f'NoMacModulo/{m}.h').exists():
-            (base / f'NoMacModulo/{m}.h').write_text(f'#import <{m}/{m}.h>\n')
+            (base / f'NoMacModulo/{m}.h').write_text(f'#import <{m}/{m}.h>\n#if __has_include(<{m}/{m}-Swift.h>)\n#import <{m}/{m}-Swift.h>\n#endif\n')
     return base
 
 
@@ -202,10 +203,33 @@ def resume(base, pkg_dir, t):
         grava(str(base / f'NoMacModulo/{nome}.h'), texto)
 
 
+USA, PLUGINS = {}, set()      # de quem cada módulo ou produto precisa, e os produtos que são de plugins do Flutter
+
+
+def culpa(nome):
+    """Os plugins do Flutter que precisam deste módulo, direto ou por dentro de outro pacote. O flutter.sh tira esses e segue."""
+    achados = []
+    for plugin, partida in sorted(PLUGINS):
+        vistos, fila = set(), [partida]
+        while fila:
+            x = fila.pop()
+            if x not in vistos:
+                vistos.add(x)
+                fila += USA.get(x, ())
+        if nome in vistos and plugin not in achados:
+            achados.append(plugin)
+    return achados
+
+
 def source_target(self, *a, **k):
     base = resumos(self.b) if PECAS else None
-    r = origem(self, *a, **k)
-    espera()
+    try:
+        r = origem(self, *a, **k)
+        espera()
+    except SystemExit:
+        if quem := culpa(a[2]['name']):
+            print('nomac-culpa:', *quem, file=sys.stderr)
+        raise
     if base:
         resume(base, a[0], a[2])
     vez = {}
@@ -391,6 +415,11 @@ def dump_package(path, *a, **k):
             v = (s.get('kind') or {}).get('swiftLanguageMode')
             if v:
                 LINGUA[t['name']] = '6' if str(v.get('_0', '')).startswith('6') else '5'
+        USA.setdefault(t['name'], set()).update(v[0] for d in t['dependencies'] for v in d.values() if isinstance(v, list) and v and isinstance(v[0], str))
+        if '/.packages/' in str(path) + '/' and os.path.basename(str(path)) != 'FlutterFramework':
+            PLUGINS.add((os.path.basename(str(path)), t['name']))
+    for p in (m or {}).get('products', []):
+        USA.setdefault(p['name'], set()).update(x for x in p['targets'] if x != p['name'])
     return m
 
 

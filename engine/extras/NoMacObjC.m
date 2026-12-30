@@ -119,7 +119,14 @@ static void falhou(NSString *onde, NSString *arquivo, NSInteger linha, NSString 
 @implementation NSDate (NoMacExtras)
 + (NSTimeInterval)timeIntervalSinceReferenceDate { return NSDate.date.timeIntervalSinceReferenceDate; }
 @end
+@implementation UIButton (NoMacExtras)
+- (UIEdgeInsets)imageEdgeInsets { return [objc_getAssociatedObject(self, _cmd) UIEdgeInsetsValue]; }
+- (void)setImageEdgeInsets:(UIEdgeInsets)m { objc_setAssociatedObject(self, @selector(imageEdgeInsets), [NSValue valueWithUIEdgeInsets:m], OBJC_ASSOCIATION_RETAIN); }
+- (UIEdgeInsets)titleEdgeInsets { return [objc_getAssociatedObject(self, _cmd) UIEdgeInsetsValue]; }
+- (void)setTitleEdgeInsets:(UIEdgeInsets)m { objc_setAssociatedObject(self, @selector(titleEdgeInsets), [NSValue valueWithUIEdgeInsets:m], OBJC_ASSOCIATION_RETAIN); }
+@end
 @implementation NSBundle (NoMacExtras)
+- (instancetype)initWithURL:(NSURL *)url { return url.isFileURL ? [self initWithPath:url.path] : nil; }
 - (NSArray *)pathsForResourcesOfType:(NSString *)tipo inDirectory:(NSString *)pasta {
   NSString *base = self.resourcePath ?: self.bundlePath;
   if (pasta.length) base = [base stringByAppendingPathComponent:pasta];
