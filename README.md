@@ -4,11 +4,12 @@
 
 # NoMac
 
-**Create, build and test iPhone apps on Windows, without a Mac.**
+**Create, build and test iPhone apps on Windows and Linux, without a Mac.**
 
-[![Download for Windows](https://img.shields.io/badge/Download-Windows_11-0078D4?style=for-the-badge)](https://github.com/lucaslessapacheco/NoMac/releases/latest/download/NoMac-0.17.1-setup.exe)
+[![Download for Windows](https://img.shields.io/badge/Download-Windows_11-0078D4?style=for-the-badge)](https://github.com/lucaslessapacheco/NoMac/releases/latest/download/NoMac-0.18.1-setup.exe)
+[![Download for Linux](https://img.shields.io/badge/Download-Linux_beta-E95420?style=for-the-badge)](https://github.com/lucaslessapacheco/NoMac/releases/latest/download/NoMac-0.18.1-linux.deb)
 [![Downloads](https://img.shields.io/github/downloads/lucaslessapacheco/NoMac/total?style=for-the-badge&label=Downloads&color=8957e5)](https://github.com/lucaslessapacheco/NoMac/releases)
-[![Version 0.17.1](https://img.shields.io/badge/Version-0.17.1-2ea44f?style=for-the-badge)](#download)
+[![Version 0.18.1](https://img.shields.io/badge/Version-0.18.1-2ea44f?style=for-the-badge)](#download)
 [![License GPL 3.0](https://img.shields.io/badge/License-GPL_3.0-blue?style=for-the-badge)](LICENSE)
 [![Sponsor](https://img.shields.io/badge/Sponsor-%E2%9D%A4-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/lucaslessapacheco)
 
@@ -58,7 +59,7 @@ NoMac opens **Xcode (Swift)**, **Flutter**, **Expo** and **React Native** projec
 
 ## Download
 
-**[NoMac 0.17.1 for Windows](https://github.com/lucaslessapacheco/NoMac/releases/latest/download/NoMac-0.17.1-setup.exe)** (117 MB)
+**[NoMac 0.18.1 for Windows](https://github.com/lucaslessapacheco/NoMac/releases/latest/download/NoMac-0.18.1-setup.exe)** (117 MB)
 
 It is not code-signed yet, so Windows may show a warning. The app downloads everything else.
 
@@ -67,6 +68,18 @@ It is not code-signed yet, so Windows may show a warning. The app downloads ever
 3. Create or open an app and click **Run**.
 
 You need Windows 11, 8 GB of memory and 20 GB of free disk space. NoMac creates its own Linux system, separate from any other you have, with no user name or password to choose. Uninstalling NoMac offers to remove it.
+
+### Linux (beta)
+
+**[NoMac 0.18.1 for Linux](https://github.com/lucaslessapacheco/NoMac/releases/latest/download/NoMac-0.18.1-linux.deb)** (103 MB, `.deb`)
+
+1. In the folder of the download, run `sudo apt install ./NoMac-0.18.1-linux.deb`.
+2. Open NoMac from the applications menu, or type `nomac` in the terminal, and click **Install everything**.
+3. Create or open an app and click **Run**.
+
+You need a 64-bit Intel or AMD computer, 8 GB of memory and 20 GB of free disk space. It runs directly on your Linux, with no virtual machine, and uses usbmuxd instead of iTunes for the cable.
+
+It was tested on a clean Ubuntu 26.04 running inside Windows, with the Swift, Flutter and Expo examples. A computer that only has Linux, other Ubuntu versions, Debian and the cable have not been tested yet. Fedora, Arch and other systems without `apt` are not supported yet.
 
 ## Your real iPhone
 
@@ -132,7 +145,7 @@ The React Native command `run-ios` needs a Mac. In its place, put `"ios": "nomac
 
 ## Run from source
 
-You need Windows 11 and Node 20 or newer. NoMac installs the rest, as above.
+You need Windows 11 or Ubuntu, and Node 20 or newer. NoMac installs the rest, as above.
 
 ```powershell
 npm install
@@ -180,7 +193,7 @@ Flutter, Expo and React Native projects are built in a **copy** inside Linux. Th
 - Motion: the pedometer, the altimeter, activity detection and headphone motion are not simulated, and the compass of Core Location does not turn with the phone. ARKit does not follow faces.
 - Web pages (WebView) use WebKit for Linux, not Apple's Safari. NoMac downloads it the first time an app needs it. Taps reach the page as script events, so a page that checks for real touches can behave differently.
 - Touch is live: the screen follows your finger while you drag, including the swipe up to go home and the app switcher. Measured on one PC, scrolling draws about 40 to 50 frames per second in Swift and Expo apps, about 30 to 40 in Flutter apps and about 11 on the home screen. Flutter apps draw at 2 pixels per point, so `devicePixelRatio` is 2 instead of 3.
-- Installer: `npm run installer` creates the Windows installer. It is not code-signed yet, so Windows may show a warning.
+- Installer: `npm run installer` creates the Windows installer and `npm run installer:linux`, on Linux, creates the `.deb`. It is not code-signed yet, so Windows may show a warning.
 - Real iPhone: Expo projects open over Wi-Fi with Expo Go. The connection was checked on the computer side; it has not been confirmed on a physical iPhone yet.
 - Any app in the iPhone's browser: checked with a page the size of an iPhone on the same computer, where scrolling drew about 53 frames per second and the screen changed about 50 ms after a touch. It has not been confirmed on a physical iPhone yet.
 - Install on the iPhone: a small Swift app and an Expo 58 app were built on a real GitHub Mac, signed by NoMac on Windows with a real Apple account and installed on a real iPhone 15 with iOS 27. The Expo one went from NoMac's button to the iPhone in 3 minutes. Real Flutter and bare React Native builds have not been tested yet, nor has the browser mode on a real iPhone.
