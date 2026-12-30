@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readFile, writeFile, rm, utimes } from 'node:fs/promises';
 import http from 'node:http';
@@ -53,6 +53,8 @@ function fake(reply) {
   };
   return { run, calls };
 }
+// Alguns temporizadores do programa não seguram o processo; sem isto, o Node 22 encerra no meio de um teste.
+const awake = setInterval(() => {}, 1000); after(() => clearInterval(awake));
 const WINDOWS = { skip: process.platform === 'linux' && 'only on Windows' };      // etapas do WSL e caminhos C:\
 const project = { dir: 'C:\\apps\\Meu App', name: 'Meu App', container: 'Meu App.xcodeproj', runnable: true };
 
