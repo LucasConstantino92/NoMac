@@ -1,6 +1,8 @@
 #import "NoMacShared.h"
 #import "NoMacObjC.h"
 #import <UIKit/UIKit.h>
+#import <objc/message.h>
+#import <dlfcn.h>
 #import <objc/runtime.h>
 #import <pthread.h>
 
@@ -538,4 +540,156 @@ int objc_sync_exit(id obj) {
   if (t && !erro) t->uso--;
   pthread_mutex_unlock(&travas[i].m);
   return erro ? -1 : 0;
+}
+
+// Criar vazio e preencher depois ([[NSMutableURLRequest alloc] init]) é comum em bibliotecas, e no motor o app caía:
+// as classes de internet dele só aceitam nascer com o endereço. Aqui nascem com um qualquer, e o pedido fica sem nenhum, como no iPhone.
+static void nasceVazia(NSString *nome, void *(*faz)(void *)) {
+  Class c = NSClassFromString(nome); Method m = c ? class_getInstanceMethod(c, @selector(init)) : NULL;
+  if (m) class_replaceMethod(c, @selector(init), (IMP)faz, method_getTypeEncoding(m));
+}
+#define NOMAC_ENVIA(volta, ...) ((volta (*)(void *, SEL, ##__VA_ARGS__))objc_msgSend)
+static void *pedidoVazio(void *p) {
+  static NSURL *nada; static dispatch_once_t uma; dispatch_once(&uma, ^{ nada = [NSURL URLWithString:@"about:blank"]; });
+  p = NOMAC_ENVIA(void *, NSURL *)(p, @selector(initWithURL:), nada);
+  if (p && [(__bridge id)p respondsToSelector:@selector(setURL:)]) NOMAC_ENVIA(void, NSURL *)(p, @selector(setURL:), nil);
+  return p;
+}
+static void *respostaVazia(void *r) {
+  return NOMAC_ENVIA(void *, NSURL *, NSString *, NSInteger, NSString *)(r, @selector(initWithURL:MIMEType:expectedContentLength:textEncodingName:), [NSURL URLWithString:@"about:blank"], nil, -1, nil);
+}
+static void *respostaHTTPVazia(void *r) {
+  return NOMAC_ENVIA(void *, NSURL *, NSInteger, NSString *, NSDictionary *)(r, @selector(initWithURL:statusCode:HTTPVersion:headerFields:), [NSURL URLWithString:@"about:blank"], 200, nil, nil);
+}
+static void *guardaVazia(void *g) {
+  return NOMAC_ENVIA(void *, NSUInteger, NSUInteger, NSString *)(g, @selector(initWithMemoryCapacity:diskCapacity:diskPath:), 512000, 10000000, nil);
+}
+__attribute__((constructor)) static void nm_nascemVazias(void) {
+  nasceVazia(@"NSURLRequest", pedidoVazio);
+  nasceVazia(@"NSMutableURLRequest", pedidoVazio);
+  nasceVazia(@"NSURLResponse", respostaVazia);
+  nasceVazia(@"NSHTTPURLResponse", respostaHTTPVazia);
+  nasceVazia(@"NSURLCache", guardaVazia);
+}
+
+// Botão de storyboard ou xib com imagem de fundo: o motor lia a imagem e não a punha no botão.
+@interface NSObject (NoMacMontadorBotao)
+- (id)archive;
+- (NSBundle *)bundle;
+- (id)objectForID:(id)nome found:(BOOL *)achou;
+@end
+static void fundosDosBotoes(id no, NSObject *l, int fundo) {
+  if (fundo > 60) return;
+  if ([no isKindOfClass:NSArray.class]) { for (id f in no) fundosDosBotoes(f, l, fundo + 1); return; }
+  if (![no isKindOfClass:NSDictionary.class]) return;
+  id props = no[@"props"], estados = [props isKindOfClass:NSDictionary.class] ? props[@"$states"] : nil;
+  if ([estados isKindOfClass:NSArray.class] && no[@"id"]) for (NSDictionary *e in estados) {
+    id nome = [e isKindOfClass:NSDictionary.class] && [e[@"backgroundImage"] isKindOfClass:NSDictionary.class] ? e[@"backgroundImage"][@"name"] : nil;
+    if (![nome isKindOfClass:NSString.class]) continue;
+    BOOL tem = NO; UIButton *b = [l objectForID:no[@"id"] found:&tem]; UIControlState s = [e[@"state"] unsignedIntegerValue];
+    if (![b isKindOfClass:UIButton.class] || [b backgroundImageForState:s]) continue;
+    UIImage *i = [e[@"backgroundImage"][@"system"] boolValue] ? [UIImage systemImageNamed:nome] : [UIImage imageNamed:nome inBundle:[l bundle] compatibleWithTraitCollection:nil];
+    if (i) [b setBackgroundImage:i forState:s];
+  }
+  for (id f in [no allValues]) fundosDosBotoes(f, l, fundo + 1);
+}
+
+// Vista posta no storyboard sem nenhuma regra de layout: fica no quadro desenhado, como no Xcode.
+// O motor a deixava à mercê do layout, e um botão só com imagem de fundo encolhia até sumir.
+static void vistasSemRegra(id no, NSObject *l, NSHashTable *comRegra, int fundo) {
+  if (fundo > 60) return;
+  if ([no isKindOfClass:NSArray.class]) { for (id f in no) vistasSemRegra(f, l, comRegra, fundo + 1); return; }
+  if (![no isKindOfClass:NSDictionary.class]) return;
+  id props = no[@"props"], usa = [props isKindOfClass:NSDictionary.class] ? props[@"translatesAutoresizingMaskIntoConstraints"] : nil;
+  if (usa && no[@"id"] && ![usa boolValue] && [props[@"frame"] isKindOfClass:NSDictionary.class]) {
+    BOOL tem = NO; UIView *v = [l objectForID:no[@"id"] found:&tem];
+    if ([v isKindOfClass:UIView.class] && v.superview && ![v.superview isKindOfClass:UIStackView.class] && ![comRegra containsObject:v] && !v.constraints.count && !CGRectIsEmpty(v.frame))
+      v.translatesAutoresizingMaskIntoConstraints = YES;
+  }
+  for (id f in [no allValues]) vistasSemRegra(f, l, comRegra, fundo + 1);
+}
+
+// Telas de storyboard e xib: o app pode ligar uma medida (IBOutlet NSLayoutConstraint), e a que só vale em outro tamanho
+// de iPhone continua guardada pela tela. O motor não achava medidas ao fazer as ligações e soltava as desligadas,
+// a ligação virava nil, e o app caía ao usá-la (a janela do Firebase In-App Messaging).
+@interface NSObject (NoMacMontador)
+- (NSDictionary *)constraintsByID;
+- (UIViewController *)sceneController;
+@end
+__attribute__((constructor)) static void nm_medidasGuardadas(void) {
+  Class c = objc_getClass("__IsimIBLoader"); SEL q = sel_registerName("applyConnections"), feito = sel_registerName("nomac_medidasGuardadas");
+  Method m = c ? class_getInstanceMethod(c, q) : NULL;
+  if (!m || class_getInstanceMethod(c, feito) || ![c instancesRespondToSelector:@selector(constraintsByID)] || ![c instancesRespondToSelector:@selector(sceneController)]) return;
+  class_addMethod(c, feito, imp_implementationWithBlock(^(id l) {}), "v@:");
+  void (*real)(id, SEL) = (void (*)(id, SEL))method_getImplementation(m);
+  method_setImplementation(m, imp_implementationWithBlock(^(NSObject *l) {
+    NSMutableArray *soltas = [NSMutableArray new];
+    NSDictionary *todas = [l constraintsByID];
+    if ([todas isKindOfClass:NSDictionary.class]) for (NSLayoutConstraint *k in todas.allValues) if ([k isKindOfClass:NSLayoutConstraint.class] && !k.active) [soltas addObject:k];
+    if (soltas.count) {
+      id dono = [l sceneController];
+      if (!dono) { UIView *v = [soltas[0] firstItem]; while ([v isKindOfClass:UIView.class] && v.superview) v = v.superview; dono = v; }
+      if (dono) objc_setAssociatedObject(dono, (__bridge void *)l.class, [(objc_getAssociatedObject(dono, (__bridge void *)l.class) ?: @[]) arrayByAddingObjectsFromArray:soltas], OBJC_ASSOCIATION_RETAIN);
+    }
+    real(l, q);
+    if ([l respondsToSelector:@selector(archive)] && [l respondsToSelector:@selector(bundle)]) {
+      fundosDosBotoes([l archive], l, 0);
+      NSHashTable *comRegra = [NSHashTable hashTableWithOptions:NSPointerFunctionsObjectPointerPersonality];
+      if ([todas isKindOfClass:NSDictionary.class]) for (NSLayoutConstraint *k in todas.allValues) if ([k isKindOfClass:NSLayoutConstraint.class]) { if (k.firstItem) [comRegra addObject:k.firstItem]; if (k.secondItem) [comRegra addObject:k.secondItem]; }
+      vistasSemRegra([l archive], l, comRegra, 0);
+    }
+  }));
+  SEL busca = sel_registerName("objectForID:found:"); Method b = class_getInstanceMethod(c, busca);
+  if (!b) return;
+  id (*acha)(id, SEL, id, BOOL *) = (id (*)(id, SEL, id, BOOL *))method_getImplementation(b);
+  method_setImplementation(b, imp_implementationWithBlock(^id(NSObject *l, id nome, BOOL *achou) {
+    BOOL tem = NO; id o = acha(l, busca, nome, &tem);
+    if (!tem && !o && nome) { id k = [l constraintsByID][nome]; if ([k isKindOfClass:NSLayoutConstraint.class]) { o = k; tem = YES; } }
+    if (achou) *achou = tem;
+    return o;
+  }));
+}
+
+// Janela mostrada com hidden = NO, sem makeKeyAndVisible: a tela dela também recebe viewWillAppear e viewDidAppear.
+// O motor só avisava no makeKeyAndVisible, e a faixa do Firebase In-App Messaging esperava escondida para sempre.
+@interface UIViewController (NoMacVisivel)
+- (BOOL)_isim_isVisible;
+@end
+__attribute__((constructor)) static void nm_janelaMostrada(void) {
+  SEL q = @selector(setHidden:); Class c = UIWindow.class; Method m = class_getInstanceMethod(c, q);
+  if (!m || ![UIViewController instancesRespondToSelector:@selector(_isim_isVisible)]) return;
+  void (*real)(id, SEL, BOOL) = (void (*)(id, SEL, BOOL))method_getImplementation(m);
+  class_replaceMethod(c, q, imp_implementationWithBlock(^(UIWindow *j, BOOL some) {
+    BOOL estava = j.hidden;
+    real(j, q, some);
+    if (some || !estava) return;
+    __weak UIWindow *fraca = j;
+    dispatch_async(dispatch_get_main_queue(), ^{
+      UIWindow *w = fraca; UIViewController *r = w.rootViewController;
+      if (!r || w.hidden || r.view.window != w || [r _isim_isVisible]) return;
+      [r beginAppearanceTransition:YES animated:NO];
+      [w layoutIfNeeded];
+      [r endAppearanceTransition];
+    });
+  }), method_getTypeEncoding(m));
+}
+
+// Toque com duas janelas no mesmo nível: vale a que está por cima, a mais nova, como no iPhone.
+// O motor ficava com a mais antiga, e nada reagia numa janela mostrada sobre o app sem virar a principal.
+static CGFloat (*nivelReal)(id, SEL);
+static CGFloat nivelNoToque(UIWindow *j, SEL q) {
+  static void *deToque; static void *outros[16]; static int quantos;
+  CGFloat n = nivelReal(j, q); void *de = __builtin_return_address(0);
+  if (de != deToque) {
+    for (int i = 0; i < quantos; i++) if (outros[i] == de) return n;
+    Dl_info d;
+    if (!NSThread.isMainThread || !dladdr(de, &d) || !d.dli_sname || !strstr(d.dli_sname, "handle_touch")) { if (NSThread.isMainThread && quantos < 16) outros[quantos++] = de; return n; }
+    deToque = de;
+  }
+  NSUInteger x = [UIApplication.sharedApplication.windows indexOfObjectIdenticalTo:j];
+  return x == NSNotFound ? n : n + x * 1e-6;
+}
+__attribute__((constructor)) static void nm_toqueNaDeCima(void) {
+  Method m = class_getInstanceMethod(UIWindow.class, @selector(windowLevel));
+  if (m) nivelReal = (CGFloat (*)(id, SEL))method_setImplementation(m, (IMP)nivelNoToque);
 }
